@@ -258,8 +258,8 @@ export const registerEntry = createServerFn({
         authorized: false as const,
         reason: 'person_inactive' as const,
         person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
-        permit: permitRow.permit,
-        plan: permitRow.plan,
+        permit: user.role === 'guardavidas' ? { id: permitRow.permit.id, endDate: permitRow.permit.endDate } : permitRow.permit,
+        plan: user.role === 'guardavidas' ? { name: permitRow.plan.name } : permitRow.plan,
       }
     }
 
@@ -283,8 +283,8 @@ export const registerEntry = createServerFn({
               : ('cancelled' as const),
 
         person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
-        permit: permitRow.permit,
-        plan: permitRow.plan,
+        permit: user.role === 'guardavidas' ? { id: permitRow.permit.id, endDate: permitRow.permit.endDate } : permitRow.permit,
+        plan: user.role === 'guardavidas' ? { name: permitRow.plan.name } : permitRow.plan,
       }
     }
 
@@ -305,8 +305,8 @@ export const registerEntry = createServerFn({
           reason: 'duplicate' as const,
           minutesAgo,
           person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
-          permit: permitRow.permit,
-          plan: permitRow.plan,
+          permit: user.role === 'guardavidas' ? { id: permitRow.permit.id, endDate: permitRow.permit.endDate } : permitRow.permit,
+          plan: user.role === 'guardavidas' ? { name: permitRow.plan.name } : permitRow.plan,
         }
       }
     }
@@ -345,8 +345,8 @@ export const registerEntry = createServerFn({
     return {
       authorized: true as const,
       person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
-      permit: permitRow.permit,
-      plan: permitRow.plan,
+      permit: user.role === 'guardavidas' ? { id: permitRow.permit.id, endDate: permitRow.permit.endDate } : permitRow.permit,
+      plan: user.role === 'guardavidas' ? { name: permitRow.plan.name } : permitRow.plan,
       entry,
     }
   })
