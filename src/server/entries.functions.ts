@@ -257,7 +257,7 @@ export const registerEntry = createServerFn({
       return {
         authorized: false as const,
         reason: 'person_inactive' as const,
-        person: permitRow.person,
+        person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
         permit: permitRow.permit,
         plan: permitRow.plan,
       }
@@ -282,7 +282,7 @@ export const registerEntry = createServerFn({
               ? ('not_valid_yet' as const)
               : ('cancelled' as const),
 
-        person: permitRow.person,
+        person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
         permit: permitRow.permit,
         plan: permitRow.plan,
       }
@@ -304,7 +304,7 @@ export const registerEntry = createServerFn({
           authorized: false as const,
           reason: 'duplicate' as const,
           minutesAgo,
-          person: permitRow.person,
+          person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
           permit: permitRow.permit,
           plan: permitRow.plan,
         }
@@ -344,7 +344,7 @@ export const registerEntry = createServerFn({
 
     return {
       authorized: true as const,
-      person: permitRow.person,
+      person: user.role === 'guardavidas' ? { id: permitRow.person.id, firstName: permitRow.person.firstName, lastName: permitRow.person.lastName, dni: permitRow.person.dni } : permitRow.person,
       permit: permitRow.permit,
       plan: permitRow.plan,
       entry,

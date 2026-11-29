@@ -294,10 +294,21 @@ export const searchPeopleForEntry = createServerFn({ method: 'GET' })
         .orderBy(desc(permits.createdAt))
 
       return {
-        person: serializePerson(person),
+        // El guardavidas solo recibe los datos necesarios para identificar y validar el ingreso.
+        person: {
+          id: person.id,
+          dni: person.dni,
+          firstName: person.firstName,
+          lastName: person.lastName,
+          status: person.status,
+        },
         permits: rows.map((row) => ({
-          permit: serializePermit(row.permit),
-          plan: serializePlan(row.plan),
+          permit: {
+            id: row.permit.id,
+            startDate: row.permit.startDate,
+            endDate: row.permit.endDate,
+          },
+          plan: { name: row.plan.name },
           liveStatus: computeLiveStatus(row.permit),
         })),
       }
