@@ -23,6 +23,6 @@ export async function authenticateUser(username: string, password: string) {
     userId: user.id,
     username: user.username,
     fullName: user.fullName,
-    role: user.role === 'admin' ? 'admin' : 'operador',
+    role: user.role === 'admin' ? 'admin' : user.role === 'guardavidas' ? 'guardavidas' : 'operador',
   }
 }

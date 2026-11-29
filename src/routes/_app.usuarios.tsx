@@ -9,9 +9,10 @@ export const Route = createFileRoute('/_app/usuarios')({
   component: UsuariosPage,
 })
 
-const ROLES: { value: 'admin' | 'operador'; label: string }[] = [
+const ROLES: { value: 'admin' | 'operador' | 'guardavidas'; label: string }[] = [
   { value: 'admin', label: 'Administrador general' },
   { value: 'operador', label: 'Operador' },
+  { value: 'guardavidas', label: 'Guardavidas (panel e ingreso a pileta)' },
 ]
 
 type UserRow = Awaited<ReturnType<typeof listUsers>>[number]

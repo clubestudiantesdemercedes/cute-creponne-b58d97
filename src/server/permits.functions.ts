@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { eq, desc, and, ne, gte } from 'drizzle-orm'
+import { eq, desc, and, ne, gte, or, ilike, sql } from 'drizzle-orm'
 import { db } from './db.server'
 import {
   permits,
@@ -252,6 +252,56 @@ export const findActivePermitsByDni = createServerFn({
       permits: permitsWithStatus,
       lastEntry: serializeEntry(lastEntry ?? null),
     }
+  })
+
+// ============================================================
+// BUSCAR PERSONAS PARA CONTROL DE INGRESO (DNI, NOMBRE O APELLIDO)
+// ============================================================
+
+export const searchPeopleForEntry = createServerFn({ method: 'GET' })
+  .inputValidator((data: { query: string }) => data)
+  .handler(async ({ data }) => {
+    await requireUser(['admin', 'operador', 'guardavidas'])
+    const query = data.query.trim().slice(0, 80)
+    if (query.length < 2) return []
+
+    const pattern = '%' + query + '%'
+    const digits = query.replace(/\D/g, '')
+    const normalizedPattern = '%' + query.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '%'
+    const conditions = [
+      ilike(people.firstName, pattern),
+      ilike(people.lastName, pattern),
+      sql`translate(lower(${people.firstName}), 'áéíóúüñ', 'aeiouun') LIKE translate(lower(${normalizedPattern}), 'áéíóúüñ', 'aeiouun')`,
+      sql`translate(lower(${people.lastName}), 'áéíóúüñ', 'aeiouun') LIKE translate(lower(${normalizedPattern}), 'áéíóúüñ', 'aeiouun')`,
+      sql`translate(lower(concat_ws(' ', ${people.firstName}, ${people.lastName})), 'áéíóúüñ', 'aeiouun') LIKE translate(lower(${normalizedPattern}), 'áéíóúüñ', 'aeiouun')`,
+      sql`translate(lower(concat_ws(' ', ${people.lastName}, ${people.firstName})), 'áéíóúüñ', 'aeiouun') LIKE translate(lower(${normalizedPattern}), 'áéíóúüñ', 'aeiouun')`,
+    ]
+    if (digits.length >= 3) conditions.push(ilike(people.dni, '%' + digits + '%'))
+
+    const matches = await db
+      .select()
+      .from(people)
+      .where(or(...conditions))
+      .orderBy(people.lastName, people.firstName)
+      .limit(20)
+
+    return Promise.all(matches.map(async (person) => {
+      const rows = await db
+        .select({ permit: permits, plan: plans })
+        .from(permits)
+        .innerJoin(plans, eq(permits.planId, plans.id))
+        .where(eq(permits.personId, person.id))
+        .orderBy(desc(permits.createdAt))
+
+      return {
+        person: serializePerson(person),
+        permits: rows.map((row) => ({
+          permit: serializePermit(row.permit),
+          plan: serializePlan(row.plan),
+          liveStatus: computeLiveStatus(row.permit),
+        })),
+      }
+    }))
   })
 
 // ============================================================

@@ -27,7 +27,7 @@ const UserInput = z.object({
   username: z.string().trim().min(3, 'El usuario debe tener al menos 3 caracteres.'),
   password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres.').optional(),
   fullName: z.string().trim().min(1, 'Ingresá el nombre completo.'),
-  role: z.enum(['admin', 'operador']),
+  role: z.enum(['admin', 'operador', 'guardavidas']),
   active: z.boolean().default(true),
 })
 

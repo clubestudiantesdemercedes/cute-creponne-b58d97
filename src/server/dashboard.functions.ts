@@ -31,7 +31,7 @@ function toDateISO(value: unknown): string {
 }
 
 export const getDashboardStats = createServerFn({ method: 'GET' }).handler(async () => {
-  await requireUser()
+  const user = await requireUser(['admin', 'operador', 'guardavidas'])
   const today = todayISO()
 
   // Solo campos necesarios y serializables (sin devolver filas crudas con Date).
@@ -62,7 +62,7 @@ export const getDashboardStats = createServerFn({ method: 'GET' }).handler(async
   )
 
   // No filtramos por Date en SQL (rompe con netlify-db). Traemos montos/fechas y filtramos en JS.
-  const allSales = await db
+  const allSales = user.role === 'guardavidas' ? [] : await db
     .select({
       totalAmount: sales.totalAmount,
       status: sales.status,
@@ -78,15 +78,19 @@ export const getDashboardStats = createServerFn({ method: 'GET' }).handler(async
   const allEntries = await db
     .select({
       occurredAt: entries.occurredAt,
+      entryType: entries.entryType,
     })
     .from(entries)
 
-  const entriesToday = allEntries.filter((e) => toDateISO(e.occurredAt) === today)
+  const entriesToday = allEntries.filter(
+    (e) => e.entryType === 'pileta' && toDateISO(e.occurredAt) === today,
+  )
 
   const recaudacionHoy = salesToday.reduce((acc, s) => acc + (s.totalAmount ?? 0), 0)
 
   // Solo números/strings: siempre serializable para TanStack Start.
     return {
+      role: user.role,
       personasHabilitadas: enabledPeople.size,
       socios: enabledMembers.size,
       noSocios: enabledNonMembers.size,

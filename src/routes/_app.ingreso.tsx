@@ -1,97 +1,80 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  CheckCircle2,
-  XCircle,
-  ScanLine,
-  Search,
-  Camera,
-  CameraOff,
-  Dumbbell,
-  Waves,
-} from 'lucide-react'
+import { CheckCircle2, XCircle, ScanLine, Search, Camera, CameraOff, Dumbbell, Waves } from 'lucide-react'
 import { registerEntry } from '@/server/entries.functions'
-import { findActivePermitsByDni } from '@/server/permits.functions'
+import { searchPeopleForEntry } from '@/server/permits.functions'
+import { getCurrentUser } from '@/server/auth.functions'
 import { formatDateAR } from '@/lib/format'
 
 export const Route = createFileRoute('/_app/ingreso')({
+  loader: async () => {
+    const user = await getCurrentUser()
+    return { role: user?.role ?? 'operador' }
+  },
   component: ControlIngreso,
 })
 
 type Result = Awaited<ReturnType<typeof registerEntry>>
 type EntryType = 'campo_deportes' | 'pileta'
+type SearchRow = Awaited<ReturnType<typeof searchPeopleForEntry>>[number]
 
 function ControlIngreso() {
-  const [entryType, setEntryType] = useState<EntryType | null>(null)
+  const { role } = Route.useLoaderData()
+  const isGuardavidas = role === 'guardavidas'
+  const [entryType, setEntryType] = useState<EntryType | null>(isGuardavidas ? 'pileta' : null)
   const [result, setResult] = useState<Result | null>(null)
   const [mode, setMode] = useState<'scan' | 'manual'>('scan')
-  const [dni, setDni] = useState('')
-  const [manualLookup, setManualLookup] =
-    useState<Awaited<ReturnType<typeof findActivePermitsByDni>>>(null)
+  const [query, setQuery] = useState('')
+  const [manualResults, setManualResults] = useState<SearchRow[] | null>(null)
+  const [selectedPerson, setSelectedPerson] = useState<SearchRow | null>(null)
+  const [lookupError, setLookupError] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function handleCode(code: string) {
     if (busy || !entryType) return
-
     setBusy(true)
-
+    setLookupError('')
     try {
-      const r = await registerEntry({
-        data: {
-          code,
-          method: 'qr',
-          entryType,
-        },
-      })
-
-      setResult(r)
-    } finally {
-      setBusy(false)
-    }
+      setResult(await registerEntry({ data: { code, method: 'qr', entryType } }))
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : 'No se pudo validar el código.')
+    } finally { setBusy(false) }
   }
 
   async function handleManualSearch(e: React.FormEvent) {
     e.preventDefault()
-
-    if (!entryType) return
-
+    if (!entryType || query.trim().length < 2) return
+    setBusy(true)
     setResult(null)
-
-    const r = await findActivePermitsByDni({
-      data: { dni },
-    })
-
-    setManualLookup(r)
+    setSelectedPerson(null)
+    setLookupError('')
+    try {
+      const rows = await searchPeopleForEntry({ data: { query: query.trim() } })
+      setManualResults(rows)
+      if (rows.length === 1) setSelectedPerson(rows[0] ?? null)
+    } catch (error) {
+      setManualResults(null)
+      setLookupError(error instanceof Error ? error.message : 'No se pudo realizar la búsqueda.')
+    } finally { setBusy(false) }
   }
 
-  async function checkInPerson(
-    personId: number,
-    force = false,
-  ) {
+  async function checkInPerson(personId: number, force = false) {
     if (!entryType) return
-
     setBusy(true)
-
+    setLookupError('')
     try {
-      const r = await registerEntry({
-        data: {
-          personId,
-          method: 'manual',
-          entryType,
-          force,
-        },
-      })
-
-      setResult(r)
-    } finally {
-      setBusy(false)
-    }
+      setResult(await registerEntry({ data: { personId, method: 'manual', entryType, force } }))
+    } catch (error) {
+      setLookupError(error instanceof Error ? error.message : 'No se pudo registrar el ingreso.')
+    } finally { setBusy(false) }
   }
 
   function reset() {
     setResult(null)
-    setManualLookup(null)
-    setDni('')
+    setManualResults(null)
+    setSelectedPerson(null)
+    setQuery('')
+    setLookupError('')
   }
 
   function changeEntryType(type: EntryType) {
@@ -101,313 +84,76 @@ function ControlIngreso() {
   }
 
   function backToEntryTypeSelection() {
+    if (isGuardavidas) return
     setEntryType(null)
     reset()
     setMode('scan')
   }
 
-  // ============================================================
-  // SELECCIÓN DEL TIPO DE INGRESO
-  // ============================================================
-
   if (!entryType) {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <ScanLine className="w-6 h-6" />
-          Control de ingreso
-        </h1>
-
+        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><ScanLine className="w-6 h-6" /> Control de ingreso</h1>
         <div className="bg-white rounded-xl shadow-sm p-5">
-          <p className="text-lg font-semibold text-slate-900 text-center mb-5">
-            ¿Qué ingreso querés registrar?
-          </p>
-
+          <p className="text-lg font-semibold text-slate-900 text-center mb-5">¿Qué ingreso querés registrar?</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button
-              onClick={() => changeEntryType('campo_deportes')}
-              className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-white p-6 hover:border-blue-500 hover:bg-blue-50 transition"
-            >
-              <Dumbbell className="w-12 h-12 text-blue-800" />
-
-              <div>
-                <p className="text-lg font-bold text-slate-900">
-                  Campo de deportes
-                </p>
-
-                <p className="text-sm text-slate-500 mt-1">
-                  No requiere permiso de pileta
-                </p>
-              </div>
-            </button>
-
-            <button
-              onClick={() => changeEntryType('pileta')}
-              className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-white p-6 hover:border-cyan-500 hover:bg-cyan-50 transition"
-            >
-              <Waves className="w-12 h-12 text-cyan-700" />
-
-              <div>
-                <p className="text-lg font-bold text-slate-900">
-                  Pileta
-                </p>
-
-                <p className="text-sm text-slate-500 mt-1">
-                  Requiere permiso vigente
-                </p>
-              </div>
-            </button>
+            <button onClick={() => changeEntryType('campo_deportes')} className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-white p-6 hover:border-blue-500 hover:bg-blue-50 transition"><Dumbbell className="w-12 h-12 text-blue-800" /><div><p className="text-lg font-bold text-slate-900">Campo de deportes</p><p className="text-sm text-slate-500 mt-1">No requiere permiso de pileta</p></div></button>
+            <button onClick={() => changeEntryType('pileta')} className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-white p-6 hover:border-cyan-500 hover:bg-cyan-50 transition"><Waves className="w-12 h-12 text-cyan-700" /><div><p className="text-lg font-bold text-slate-900">Pileta</p><p className="text-sm text-slate-500 mt-1">Requiere permiso vigente</p></div></button>
           </div>
         </div>
       </div>
     )
   }
 
-  const entryTypeLabel =
-    entryType === 'campo_deportes'
-      ? 'Campo de deportes'
-      : 'Pileta'
-
-  const EntryIcon =
-    entryType === 'campo_deportes'
-      ? Dumbbell
-      : Waves
+  const entryTypeLabel = entryType === 'campo_deportes' ? 'Campo de deportes' : 'Pileta'
+  const EntryIcon = entryType === 'campo_deportes' ? Dumbbell : Waves
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <EntryIcon className="w-6 h-6" />
-          Control de ingreso
-        </h1>
-
-        <button
-          onClick={backToEntryTypeSelection}
-          className="text-sm font-semibold text-blue-800 hover:underline"
-        >
-          Cambiar
-        </button>
+        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><EntryIcon className="w-6 h-6" /> Control de ingreso</h1>
+        {!isGuardavidas && <button onClick={backToEntryTypeSelection} className="text-sm font-semibold text-blue-800 hover:underline">Cambiar</button>}
       </div>
-
-      {/* ========================================================
-          TIPO DE INGRESO SELECCIONADO
-          ======================================================== */}
-
-      <div
-        className={`rounded-xl border-2 p-4 flex items-center gap-3 ${
-          entryType === 'campo_deportes'
-            ? 'border-blue-200 bg-blue-50'
-            : 'border-cyan-200 bg-cyan-50'
-        }`}
-      >
-        <EntryIcon
-          className={`w-8 h-8 ${
-            entryType === 'campo_deportes'
-              ? 'text-blue-800'
-              : 'text-cyan-700'
-          }`}
-        />
-
-        <div>
-          <p className="font-bold text-slate-900">
-            {entryTypeLabel}
-          </p>
-
-          <p className="text-sm text-slate-600">
-            {entryType === 'campo_deportes'
-              ? 'El ingreso se registra sin validar permiso de pileta.'
-              : 'El ingreso requiere un permiso de pileta vigente.'}
-          </p>
-        </div>
+      <div className={`rounded-xl border-2 p-4 flex items-center gap-3 ${entryType === 'campo_deportes' ? 'border-blue-200 bg-blue-50' : 'border-cyan-200 bg-cyan-50'}`}>
+        <EntryIcon className={`w-8 h-8 ${entryType === 'campo_deportes' ? 'text-blue-800' : 'text-cyan-700'}`} />
+        <div><p className="font-bold text-slate-900">{entryTypeLabel}</p><p className="text-sm text-slate-600">{entryType === 'campo_deportes' ? 'El ingreso se registra sin validar permiso de pileta.' : 'El ingreso requiere un permiso de pileta vigente.'}</p></div>
       </div>
-
-      {/* ========================================================
-          MODO
-          ======================================================== */}
-
       <div className="flex gap-2">
-        <button
-          onClick={() => {
-            setMode('scan')
-            reset()
-          }}
-          className={`flex-1 py-2.5 rounded-lg font-semibold text-sm ${
-            mode === 'scan'
-              ? 'bg-blue-900 text-white'
-              : 'bg-white border border-slate-300'
-          }`}
-        >
-          Escanear QR
-        </button>
-
-        <button
-          onClick={() => {
-            setMode('manual')
-            reset()
-          }}
-          className={`flex-1 py-2.5 rounded-lg font-semibold text-sm ${
-            mode === 'manual'
-              ? 'bg-blue-900 text-white'
-              : 'bg-white border border-slate-300'
-          }`}
-        >
-          Buscar por DNI
-        </button>
+        <button onClick={() => { setMode('scan'); reset() }} className={`flex-1 py-2.5 rounded-lg font-semibold text-sm ${mode === 'scan' ? 'bg-blue-900 text-white' : 'bg-white border border-slate-300'}`}>Escanear QR</button>
+        <button onClick={() => { setMode('manual'); reset() }} className={`flex-1 py-2.5 rounded-lg font-semibold text-sm ${mode === 'manual' ? 'bg-blue-900 text-white' : 'bg-white border border-slate-300'}`}>Buscar por DNI o nombre</button>
       </div>
-
-      {/* ========================================================
-          ESCANEAR QR
-          ======================================================== */}
-
-      {!result && mode === 'scan' && (
-        <Scanner
-          onCode={handleCode}
-          busy={busy}
-        />
-      )}
-
-      {/* ========================================================
-          BÚSQUEDA MANUAL
-          ======================================================== */}
-
+      {lookupError && <p role="alert" className="rounded-lg bg-red-50 border border-red-200 text-red-700 p-3 text-sm">{lookupError}</p>}
+      {!result && mode === 'scan' && <Scanner onCode={handleCode} busy={busy} />}
       {!result && mode === 'manual' && (
-        <div className="bg-white rounded-xl shadow-sm p-5">
-          <form
-            onSubmit={handleManualSearch}
-            className="flex gap-2"
-          >
-            <input
-              className="flex-1 rounded-lg border border-slate-300 px-3 py-2.5"
-              placeholder="DNI"
-              value={dni}
-              onChange={(e) => setDni(e.target.value)}
-              autoFocus
-              required
-            />
-
-            <button
-              disabled={busy}
-              className="bg-blue-900 text-white px-4 rounded-lg font-semibold flex items-center gap-1.5 disabled:opacity-50"
-            >
-              <Search className="w-4 h-4" />
-              Buscar
-            </button>
+        <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
+          <form onSubmit={handleManualSearch} className="flex gap-2">
+            <input className="flex-1 min-w-0 rounded-lg border border-slate-300 px-3 py-2.5" placeholder="DNI, nombre o apellido" value={query} onChange={(e) => { setQuery(e.target.value); setManualResults(null); setSelectedPerson(null) }} autoFocus minLength={2} required />
+            <button disabled={busy || query.trim().length < 2} className="bg-blue-900 text-white px-4 rounded-lg font-semibold flex items-center gap-1.5 disabled:opacity-50"><Search className="w-4 h-4" /> Buscar</button>
           </form>
-
-          {manualLookup === null && dni && (
-            <p className="text-sm text-slate-400 mt-3">
-              Ingresá el DNI y buscá.
-            </p>
+          {busy && mode === 'manual' && <p className="text-sm text-slate-500">Buscando...</p>}
+          {manualResults && !selectedPerson && (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600">{manualResults.length ? `${manualResults.length} coincidencia(s). Seleccioná a la persona correcta:` : 'No se encontraron personas con esos datos.'}</p>
+              {manualResults.map((row) => <button key={row.person.id} type="button" onClick={() => setSelectedPerson(row)} className="w-full text-left rounded-lg border border-slate-200 p-3 hover:border-blue-400 hover:bg-blue-50"><span className="block font-semibold text-slate-900">{row.person.lastName}, {row.person.firstName}</span><span className="block text-sm text-slate-500">DNI {row.person.dni}</span><span className={`text-xs font-medium ${row.person.status === 'activo' ? 'text-emerald-700' : 'text-red-700'}`}>{row.person.status === 'activo' ? 'Persona activa' : 'Persona inactiva'}</span></button>)}
+            </div>
           )}
-
-          {manualLookup === null ? null : !manualLookup ? (
-            <p className="text-red-700 font-medium mt-4">
-              No se encontró ninguna persona con ese DNI.
-            </p>
-          ) : (
-            <div className="mt-4">
-              <p className="font-semibold text-lg">
-                {manualLookup.person.firstName}{' '}
-                {manualLookup.person.lastName}
-              </p>
-
-              <p className="text-sm text-slate-500 mb-3">
-                DNI {manualLookup.person.dni}
-              </p>
-
-              {/* ==================================================
-                  CAMPO DE DEPORTES
-                  ================================================== */}
-
-              {entryType === 'campo_deportes' ? (
-                <div className="rounded-lg bg-blue-50 border border-blue-200 p-4">
-                  <p className="text-sm text-blue-900 mb-3">
-                    El campo de deportes no requiere un permiso
-                    de pileta.
-                  </p>
-
-                  <button
-                    onClick={() =>
-                      checkInPerson(
-                        manualLookup.person.id,
-                      )
-                    }
-                    disabled={busy}
-                    className="w-full bg-blue-900 text-white font-semibold px-3 py-3 rounded-lg disabled:opacity-50"
-                  >
-                    Registrar ingreso al campo de deportes
-                  </button>
-                </div>
-              ) : (
-                /* ================================================
-                   PILETA
-                   ================================================ */
-
-                <ul className="divide-y divide-slate-100">
-                  {manualLookup.permits.map((p) => (
-                    <li
-                      key={p.permit.id}
-                      className="py-2 flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">
-                          {p.plan.name}
-                        </p>
-
-                        <p className="text-xs text-slate-500">
-                          {formatDateAR(
-                            p.permit.startDate,
-                          )}{' '}
-                          —{' '}
-                          {formatDateAR(
-                            p.permit.endDate,
-                          )}{' '}
-                          ({p.liveStatus})
-                        </p>
-                      </div>
-
-                      {p.liveStatus === 'activo' && (
-                        <button
-                          onClick={() =>
-                            checkInPerson(
-                              manualLookup.person.id,
-                            )
-                          }
-                          disabled={busy}
-                          className="bg-emerald-600 text-white text-xs font-semibold px-3 py-2 rounded-lg disabled:opacity-50"
-                        >
-                          Registrar ingreso
-                        </button>
-                      )}
-                    </li>
-                  ))}
-
-                  {manualLookup.permits.length === 0 && (
-                    <li className="py-2 text-sm text-slate-400">
-                      No tiene permisos cargados.
-                    </li>
-                  )}
-                </ul>
+          {selectedPerson && (
+            <div className="rounded-lg border border-slate-200 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3"><div><p className="font-semibold text-lg text-slate-900">{selectedPerson.person.firstName} {selectedPerson.person.lastName}</p><p className="text-sm text-slate-500">DNI {selectedPerson.person.dni}</p></div><button type="button" onClick={() => setSelectedPerson(null)} className="text-sm text-blue-800 font-semibold">Cambiar</button></div>
+              {selectedPerson.person.status !== 'activo' ? <p className="rounded-lg bg-red-50 text-red-700 p-3 text-sm">La persona está inactiva. No se puede registrar el ingreso.</p> : entryType === 'campo_deportes' ? <button onClick={() => checkInPerson(selectedPerson.person.id)} disabled={busy} className="w-full bg-blue-900 text-white font-semibold px-3 py-3 rounded-lg disabled:opacity-50">Registrar ingreso al campo de deportes</button> : (
+                <>
+                  <div className="space-y-2">
+                    {selectedPerson.permits.map((p) => <div key={p.permit.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2"><div><p className="text-sm font-medium">{p.plan.name}</p><p className="text-xs text-slate-500">{formatDateAR(p.permit.startDate)} — {formatDateAR(p.permit.endDate)}</p></div><span className={`text-xs font-semibold ${p.liveStatus === 'activo' ? 'text-emerald-700' : p.liveStatus === 'vencido' || p.liveStatus === 'anulado' ? 'text-red-700' : 'text-amber-700'}`}>{p.liveStatus}</span></div>)}
+                    {selectedPerson.permits.length === 0 && <p className="text-sm text-slate-500">No tiene permisos registrados.</p>}
+                  </div>
+                  {selectedPerson.permits.some((p) => p.liveStatus === 'activo') ? <button onClick={() => checkInPerson(selectedPerson.person.id)} disabled={busy} className="w-full bg-emerald-600 text-white font-semibold px-3 py-3 rounded-lg disabled:opacity-50">Registrar ingreso a pileta</button> : <p className="rounded-lg bg-amber-50 text-amber-800 p-3 text-sm">No tiene un permiso vigente para ingresar a la pileta.</p>}
+                </>
               )}
             </div>
           )}
         </div>
       )}
-
-      {/* ========================================================
-          RESULTADO
-          ======================================================== */}
-
-      {result && (
-        <ResultPanel
-          result={result}
-          entryType={entryType}
-          onReset={reset}
-          onForce={(personId) =>
-            checkInPerson(personId, true)
-          }
-        />
-      )}
+      {result && <ResultPanel result={result} entryType={entryType} onReset={reset} onForce={(personId) => checkInPerson(personId, true)} />}
     </div>
   )
 }

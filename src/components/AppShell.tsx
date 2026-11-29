@@ -28,9 +28,9 @@ type NavItem = {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Panel', icon: LayoutDashboard, roles: ['admin', 'operador'] },
+  { to: '/', label: 'Panel', icon: LayoutDashboard, roles: ['admin', 'operador', 'guardavidas'] },
   { to: '/venta', label: 'Venta rápida', icon: ShoppingCart, roles: ['admin', 'operador'] },
-  { to: '/ingreso', label: 'Control de ingreso', icon: ScanLine, roles: ['admin', 'operador'] },
+  { to: '/ingreso', label: 'Control de ingreso', icon: ScanLine, roles: ['admin', 'operador', 'guardavidas'] },
   { to: '/personas', label: 'Personas', icon: Users, roles: ['admin', 'operador'] },
   { to: '/socios', label: 'Socios', icon: IdCard, roles: ['admin', 'operador'] },
   { to: '/convenios', label: 'Convenios', icon: Handshake, roles: ['admin'] },

@@ -65,12 +65,17 @@ export const registerEntry = createServerFn({
 
     const { db } = await import('./db.server')
 
-    const user = await requireUser()
+    const user = await requireUser(['admin', 'operador', 'guardavidas'])
+
+    if (user.role === 'guardavidas' && data.entryType !== 'pileta') {
+      throw new Error('El perfil Guardavidas solo puede registrar ingresos a pileta.')
+    }
 
     if (
       ![
         'admin',
         'operador',
+        'guardavidas',
       ].includes(user.role)
     ) {
       throw new Error(

@@ -11,6 +11,7 @@ const EMPTY_STATS = {
   ventasHoy: 0,
   ingresosHoy: 0,
   recaudacionHoy: 0,
+  role: 'operador' as 'admin' | 'operador' | 'guardavidas',
 }
 
 const EMPTY_EXPIRING = {
@@ -39,7 +40,8 @@ const EMPTY_EXPIRING = {
 export const Route = createFileRoute('/_app/')({
   loader: async () => {
     try {
-      const [stats, expiring] = await Promise.all([getDashboardStats(), listExpiringPermits()])
+      const stats = await getDashboardStats()
+      const expiring = stats.role === 'guardavidas' ? EMPTY_EXPIRING : await listExpiringPermits()
       return {
         stats: stats ?? EMPTY_STATS,
         expiring: expiring ?? EMPTY_EXPIRING,
@@ -106,12 +108,12 @@ function Dashboard() {
       )}
 
       <div className="flex flex-wrap gap-3">
-        <Link
+        {stats.role !== 'guardavidas' && <Link
           to="/venta"
           className="flex items-center gap-2 bg-red-700 hover:bg-red-800 text-white font-semibold px-5 py-3 rounded-lg text-sm"
         >
           <ShoppingCart className="w-4 h-4" /> Nueva venta
-        </Link>
+        </Link>}
         <Link
           to="/ingreso"
           className="flex items-center gap-2 bg-blue-900 hover:bg-blue-950 text-white font-semibold px-5 py-3 rounded-lg text-sm"
@@ -128,13 +130,12 @@ function Dashboard() {
           accent="bg-blue-800"
         />
         <Card icon={DoorOpen} label="Ingresos hoy" value={String(stats.ingresosHoy)} accent="bg-emerald-600" />
-        <Card icon={ShoppingCart} label="Ventas hoy" value={String(stats.ventasHoy)} accent="bg-amber-600" />
-        <Card
-          icon={DollarSign}
-          label="Recaudación hoy"
-          value={formatARS(stats.recaudacionHoy)}
-          accent="bg-red-700"
-        />
+        {stats.role !== 'guardavidas' && (
+          <>
+            <Card icon={ShoppingCart} label="Ventas hoy" value={String(stats.ventasHoy)} accent="bg-amber-600" />
+            <Card icon={DollarSign} label="Recaudación hoy" value={formatARS(stats.recaudacionHoy)} accent="bg-red-700" />
+          </>
+        )}
         <Card icon={IdCard} label="Socios habilitados" value={String(stats.socios)} accent="bg-blue-700" />
         <Card
          icon={Users}
@@ -144,6 +145,7 @@ function Dashboard() {
         />
       </div>
 
+      {stats.role !== 'guardavidas' && (
       <div className="bg-white rounded-xl shadow-sm p-5">
         <h2 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-amber-600" /> Permisos próximos a vencer
@@ -180,6 +182,7 @@ function Dashboard() {
           )}
         </ul>
       </div>
+      )}
     </div>
   )
 }

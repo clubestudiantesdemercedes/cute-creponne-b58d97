@@ -4,7 +4,7 @@ export type SessionUser = {
   userId: number
   username: string
   fullName: string
-  role: 'admin' | 'operador'
+  role: 'admin' | 'operador' | 'guardavidas'
 }
 
 type SessionData = {
