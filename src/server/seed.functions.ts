@@ -18,9 +18,15 @@ import {
 import { computePermitDates, randomCode, generateSaleNumber } from '@/lib/permit'
 import { addDaysISO, todayISO } from '@/lib/format'
 import { eq } from 'drizzle-orm'
+import { requireUser } from './auth.server'
 
 // DEMO DATA — nombres y DNI ficticios, solo para pruebas del sistema.
 export const seedDemoData = createServerFn({ method: 'POST' }).handler(async () => {
+  await requireUser(['admin'])
+  if (process.env.CONTEXT === 'production') {
+    throw new Error('La carga de datos de demostración está deshabilitada en producción.')
+  }
+
   // IMPORTANTE:
   // No usamos la tabla users para determinar si el seed ya fue cargado,
   // porque el usuario administrador se conserva al reiniciar el entorno.
