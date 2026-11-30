@@ -4,6 +4,7 @@ import {
   captureEmailDeliveryAttempt,
   captureEmailQueueCreation,
   DeliveryOutcomeUncertainError,
+  buildSaleEmailDeliveryRows,
   getSaleEmailRecipients,
   normalizeSaleEmailAddress,
 } from '../src/server/sale-email.helpers.server.ts'
@@ -32,6 +33,30 @@ test('direcciones repetidas se deduplican ignorando mayúsculas y espacios', () 
     'familia@ejemplo.com',
     'otra@ejemplo.com',
   ])
+})
+
+test('la cola conserva un solo registro por email y asocia la venta', () => {
+  assert.deepEqual(
+    buildSaleEmailDeliveryRows(57, [
+      { firstName: 'Ana', lastName: 'Pérez', email: 'familia@ejemplo.com' },
+      { firstName: 'Juan', lastName: 'Pérez', email: ' FAMILIA@EJEMPLO.COM ' },
+      { firstName: 'Luz', lastName: 'Pérez', email: 'luz@ejemplo.com' },
+    ]),
+    [
+      {
+        saleId: 57,
+        recipientEmail: 'familia@ejemplo.com',
+        normalizedEmail: 'familia@ejemplo.com',
+        recipientName: 'Ana Pérez',
+      },
+      {
+        saleId: 57,
+        recipientEmail: 'luz@ejemplo.com',
+        normalizedEmail: 'luz@ejemplo.com',
+        recipientName: 'Luz Pérez',
+      },
+    ],
+  )
 })
 
 test('beneficiarios sin email o con email inválido no generan destinatarios', () => {

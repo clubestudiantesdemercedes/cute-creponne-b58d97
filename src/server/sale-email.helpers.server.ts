@@ -74,6 +74,16 @@ export function getSaleEmailRecipients(
   return [...recipients.values()]
 }
 
+export function buildSaleEmailDeliveryRows(
+  saleId: number,
+  people: SaleEmailPerson[],
+): Array<SaleEmailRecipient & { saleId: number }> {
+  return getSaleEmailRecipients(people).map((recipient) => ({
+    saleId,
+    ...recipient,
+  }))
+}
+
 export function safeDeliveryErrorMessage(error: unknown): string {
   const message = typeof error === 'string'
     ? error

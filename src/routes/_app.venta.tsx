@@ -2209,13 +2209,22 @@ function VentaConfirmada({
   const [emailNotice, setEmailNotice] = useState<string | null>(emailQueueError)
 
   useEffect(() => {
-    if (!initialEmailDeliveries.some((delivery) => delivery.status === 'pendiente')) return
+    const hasPendingDelivery = initialEmailDeliveries.some(
+      (delivery) => delivery.status === 'pendiente',
+    )
+    if (!hasPendingDelivery && !emailQueueError) return
 
     let active = true
     setEmailBusy(true)
     processSaleEmailDeliveries({ data: { saleId: sale.id } })
       .then((rows) => {
-        if (active) setEmailDeliveries(rows)
+        if (!active) return
+        setEmailDeliveries(rows)
+        setEmailNotice(
+          rows.length === 0
+            ? 'No se encontraron direcciones de correo válidas para los beneficiarios. La venta quedó registrada normalmente y no se envió ningún correo.'
+            : null,
+        )
       })
       .catch((error) => {
         if (active) setEmailNotice(error instanceof Error ? error.message : 'No se pudieron enviar los comprobantes.')
@@ -2227,7 +2236,7 @@ function VentaConfirmada({
     return () => {
       active = false
     }
-  }, [sale.id])
+  }, [sale.id, emailQueueError, initialEmailDeliveries])
 
   async function retryEmailDeliveries(retryUncertain = false) {
     if (retryUncertain && !window.confirm(
@@ -2241,6 +2250,11 @@ function VentaConfirmada({
         data: { saleId: sale.id, retryUncertain },
       })
       setEmailDeliveries(rows)
+      setEmailNotice(
+        rows.length === 0
+          ? 'No se encontraron direcciones de correo válidas para los beneficiarios. La venta quedó registrada normalmente y no se envió ningún correo.'
+          : null,
+      )
     } catch (error) {
       setEmailNotice(error instanceof Error ? error.message : 'No se pudieron actualizar los envíos.')
     } finally {
@@ -2276,11 +2290,9 @@ function VentaConfirmada({
           <span>Comprobantes por correo</span>
           {emailBusy && <Loader2 className="w-4 h-4 animate-spin" />}
         </div>
-        {emailQueueError ? (
-          <p className="text-sm text-amber-700">{emailQueueError}</p>
-        ) : emailDeliveries.length === 0 ? (
+        {emailDeliveries.length === 0 && !emailNotice ? (
           <p className="text-sm text-slate-500">No se encontraron direcciones de correo válidas para los beneficiarios. La venta quedó registrada normalmente y no se envió ningún correo.</p>
-        ) : (
+        ) : emailDeliveries.length > 0 ? (
           <div className="space-y-2">
             {emailDeliveries.map((delivery) => (
               <div key={delivery.id} className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 border-b border-slate-100 pb-2 last:border-0">
@@ -2295,7 +2307,7 @@ function VentaConfirmada({
               </div>
             ))}
           </div>
-        )}
+        ) : null}
         {emailNotice && <p className="text-sm text-amber-700 mt-2">{emailNotice}</p>}
         {retryable && (
           <button type="button" disabled={emailBusy} onClick={() => retryEmailDeliveries(false)} className="mt-3 rounded-lg border border-blue-800 px-3 py-2 text-sm font-semibold text-blue-800 disabled:opacity-50">

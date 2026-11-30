@@ -26,8 +26,8 @@ import {
 import { todayISO } from '@/lib/format'
 import { resolvePrice } from './prices.db.server'
 import {
+  buildSaleEmailDeliveryRows,
   captureEmailQueueCreation,
-  getSaleEmailRecipients,
 } from './sale-email.helpers.server'
 
 const SaleItemInput = z.object({
@@ -352,23 +352,22 @@ export const createSale = createServerFn({ method: 'POST' })
         },
       })
 
-      return { sale, insertedItems, insertedPermits, createdEntries }
+      // Leer los datos necesarios para responder mientras la transacción
+      // sigue abierta: si falla esta consulta, la venta también se revierte
+      // y el operador no recibe un error ambiguo después del commit.
+      const peopleRows = await tx
+        .select()
+        .from(people)
+        .where(inArray(people.id, personIdsForEntry))
+
+      return { sale, insertedItems, insertedPermits, createdEntries, peopleRows }
     })
 
-    const { sale, insertedItems, insertedPermits, createdEntries } = result
+    const { sale, insertedItems, insertedPermits, createdEntries, peopleRows } = result
 
     // ------------------------------------------------------------
     // OBTENER PERSONAS
     // ------------------------------------------------------------
-
-    const personIds = [
-      ...new Set(insertedItems.map((item) => item.personId)),
-    ]
-
-    const peopleRows = await db
-      .select()
-      .from(people)
-      .where(inArray(people.id, personIds))
 
     const personById = new Map(
       peopleRows.map((person) => [person.id, person]),
@@ -376,20 +375,15 @@ export const createSale = createServerFn({ method: 'POST' })
 
     // La venta y los permisos ya fueron confirmados en la transacción anterior.
     // La preparación de correos se ejecuta después y nunca puede revertir la venta.
-    const recipients = getSaleEmailRecipients(peopleRows)
+    const deliveryRows = buildSaleEmailDeliveryRows(sale.id, peopleRows)
     let emailDeliveries: Array<typeof saleEmailDeliveries.$inferSelect> = []
     let emailQueueError: string | null = null
 
-    if (recipients.length > 0) {
+    if (deliveryRows.length > 0) {
       const queueResult = await captureEmailQueueCreation(() =>
         db
           .insert(saleEmailDeliveries)
-          .values(recipients.map((recipient) => ({
-            saleId: sale.id,
-            recipientEmail: recipient.recipientEmail,
-            normalizedEmail: recipient.normalizedEmail,
-            recipientName: recipient.recipientName,
-          })))
+          .values(deliveryRows)
           .returning(),
       )
 

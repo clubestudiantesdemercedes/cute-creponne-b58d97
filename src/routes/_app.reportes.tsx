@@ -112,7 +112,11 @@ function ReportesPage() {
           ? { ...current, emailDeliveries: deliveries }
           : current,
       )
-      setEmailNotice('Se actualizó el estado de los comprobantes.')
+      setEmailNotice(
+        deliveries.length === 0
+          ? 'No se encontraron direcciones de correo válidas para los beneficiarios. La venta quedó registrada y no se envió ningún correo.'
+          : 'Se actualizó el estado de los comprobantes.',
+      )
     } catch (err) {
       setEmailNotice(err instanceof Error ? err.message : 'No se pudieron procesar los comprobantes.')
     } finally {
@@ -409,7 +413,19 @@ function ReportesPage() {
                                 {emailBusySaleId === s.id && <span className="text-xs text-slate-500">Procesando...</span>}
                               </div>
                               {saleDetail.emailDeliveries.length === 0 ? (
-                                <p className="text-sm text-slate-500">No hay destinatarios de correo registrados para esta venta.</p>
+                                <div className="space-y-2">
+                                  <p className="text-sm text-slate-500">No hay destinatarios de correo registrados para esta venta. Podés volver a buscar los emails actuales de sus beneficiarios y reconstruir la cola si el primer registro no se pudo guardar.</p>
+                                  {saleDetail.sale.status !== 'anulada' && (
+                                    <button
+                                      type="button"
+                                      disabled={emailBusySaleId === s.id}
+                                      onClick={() => retrySaleEmails(s.id)}
+                                      className="rounded-lg border border-blue-800 px-3 py-2 text-xs font-semibold text-blue-800 disabled:opacity-50"
+                                    >
+                                      Buscar emails y preparar comprobantes
+                                    </button>
+                                  )}
+                                </div>
                               ) : (
                                 <ul className="space-y-2">
                                   {saleDetail.emailDeliveries.map((delivery) => (

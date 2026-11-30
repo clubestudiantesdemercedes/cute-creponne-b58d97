@@ -15,6 +15,7 @@ import { requireUser } from './auth.server'
 import {
   captureEmailDeliveryAttempt,
   DeliveryOutcomeUncertainError,
+  buildSaleEmailDeliveryRows,
   normalizeSaleEmailAddress,
   safeDeliveryErrorMessage,
 } from './sale-email.helpers.server'
@@ -436,6 +437,45 @@ async function sendSaleReceiptEmail({
   return payload.id
 }
 
+/**
+ * Recupera una cola que no pudo crearse después de confirmar la venta.
+ * La restricción única por venta/destinatario evita duplicados si dos
+ * operadores intentan recuperar la misma cola al mismo tiempo.
+ */
+async function ensureSaleEmailQueue(saleId: number): Promise<void> {
+  const [existing] = await db
+    .select({ id: saleEmailDeliveries.id })
+    .from(saleEmailDeliveries)
+    .where(eq(saleEmailDeliveries.saleId, saleId))
+    .limit(1)
+
+  if (existing) return
+
+  const salePeople = await db
+    .select({
+      email: people.email,
+      firstName: people.firstName,
+      lastName: people.lastName,
+    })
+    .from(saleItems)
+    .innerJoin(people, eq(saleItems.personId, people.id))
+    .where(eq(saleItems.saleId, saleId))
+    .orderBy(saleItems.id)
+
+  const deliveryRows = buildSaleEmailDeliveryRows(saleId, salePeople)
+  if (!deliveryRows.length) return
+
+  await db
+    .insert(saleEmailDeliveries)
+    .values(deliveryRows)
+    .onConflictDoNothing({
+      target: [
+        saleEmailDeliveries.saleId,
+        saleEmailDeliveries.normalizedEmail,
+      ],
+    })
+}
+
 const ProcessSaleEmailInput = z.object({
   saleId: z.number().int().positive(),
   retryUncertain: z.boolean().optional().default(false),
@@ -473,6 +513,10 @@ export const processSaleEmailDeliveries = createServerFn({ method: 'POST' })
       .orderBy(saleEmailDeliveries.id)
 
     if (sale.status === 'anulada') return listCurrentDeliveries()
+
+    // Si la cola falló al prepararse después de la venta, se reconstruye
+    // desde los beneficiarios actuales. Si no hay emails válidos, no se crea nada.
+    await ensureSaleEmailQueue(data.saleId)
 
     // Un proceso interrumpido no se reenvía a ciegas: pasa a revisión manual.
     const staleBefore = new Date(Date.now() - 10 * 60 * 1000)
