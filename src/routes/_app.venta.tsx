@@ -2306,6 +2306,7 @@ function VentaConfirmada({
         </div>
 
         <p className="text-sm text-slate-500">N° de registro: {sale.saleNumber} — {sale.totalAmount === 0 ? 'SIN CARGO' : `Total: ${formatARS(sale.totalAmount)}`}</p>
+        {sale.receiptNumber && <p className="text-sm font-semibold text-slate-700">Recibo manual N°: {sale.receiptNumber}</p>}
       </Card>
 
       <Card>
