@@ -48,7 +48,23 @@ const CreateSaleInput = z.object({
     'otro',
     'sin_cargo',
   ]),
+  receiptNumber: z.string().trim().max(80).optional().nullable(),
   notes: z.string().optional().nullable(),
+}).superRefine((data, ctx) => {
+  if (data.paymentMethod !== 'sin_cargo' && !data.receiptNumber?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Ingresá el número del recibo manual para confirmar la venta.',
+      path: ['receiptNumber'],
+    })
+  }
+  if (data.paymentMethod === 'sin_cargo' && data.receiptNumber?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Los registros sin cargo no llevan número de recibo.',
+      path: ['receiptNumber'],
+    })
+  }
 })
 
 function ageYearsFromBirthDate(
@@ -250,6 +266,7 @@ export const createSale = createServerFn({ method: 'POST' })
           createdByUserId: user.userId,
           totalAmount: total,
           paymentMethod: data.paymentMethod,
+          receiptNumber: data.paymentMethod === 'sin_cargo' ? null : data.receiptNumber!.trim(),
           notes: data.notes || null,
         })
         .returning()
@@ -438,6 +455,7 @@ export const listSales = createServerFn({ method: 'GET' })
         createdByUserId: sales.createdByUserId,
         totalAmount: sales.totalAmount,
         paymentMethod: sales.paymentMethod,
+        receiptNumber: sales.receiptNumber,
         status: sales.status,
         notes: sales.notes,
         createdAt: sales.createdAt,
@@ -466,6 +484,7 @@ export const listSales = createServerFn({ method: 'GET' })
       createdByUserId: s.createdByUserId,
       totalAmount: s.totalAmount,
       paymentMethod: s.paymentMethod,
+      receiptNumber: s.receiptNumber,
       status: s.status,
       notes: s.notes,
       createdAt:
