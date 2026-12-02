@@ -28,9 +28,10 @@ POST JSON:
   ]
 }
 
-Respuesta JSON: { "ok": true, "messageId": "..." } o { "ok": false, "error": "..." }.
+Respuesta JSON: { "ok": true } o { "ok": false, "error": "..." }.
+GmailApp.sendEmail no devuelve un identificador real del mensaje, por lo que no se informa un messageId.
 
-Netlify deberá enviar el HTML y los QR en base64; Apps Script no consulta directamente la base de datos. La integración con Netlify es una etapa posterior y requiere adaptar su función de envío para este contrato.
+Netlify envía el HTML y los QR en base64; Apps Script no consulta directamente la base de datos. La función de Netlify mantiene la cola, deduplicación, estados y reintentos.
 
 ## Publicación
-Implementar como aplicación web, ejecutar como propietario y permitir acceso según la configuración compatible con el endpoint. El token compartido es obligatorio; no publicar ni compartir el token.
+Cuando la integración esté lista: implementar como aplicación web, ejecutar como propietario y permitir acceso a la aplicación web desde el endpoint. La validación del token compartido es obligatoria; no publicar ni compartir el token. No implementar hasta que Netlify tenga configuradas las dos variables de entorno.
