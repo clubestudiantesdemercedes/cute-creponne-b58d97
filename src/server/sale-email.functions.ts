@@ -21,11 +21,9 @@ import {
 } from './sale-email.helpers.server'
 import { formatARS, formatDateAR, formatDateTimeAR } from '@/lib/format'
 
-type GmailConfig = {
-  clientId: string
-  clientSecret: string
-  refreshToken: string
-  senderEmail: string
+type AppsScriptEmailConfig = {
+  url: string
+  token: string
 }
 
 type InlineQrImage = {
@@ -54,24 +52,12 @@ type SaleReceipt = {
   images: InlineQrImage[]
 }
 
-let cachedAccessToken: {
-  value: string
-  expiresAt: number
-  refreshToken: string
-  clientId: string
-} | null = null
-
-function readGmailConfig(): GmailConfig {
-  const clientId = process.env.GMAIL_CLIENT_ID?.trim()
-  const clientSecret = process.env.GMAIL_CLIENT_SECRET?.trim()
-  const refreshToken = process.env.GMAIL_REFRESH_TOKEN?.trim()
-  const senderEmail = normalizeSaleEmailAddress(process.env.GMAIL_SENDER_EMAIL)
-
+function readAppsScriptEmailConfig(): AppsScriptEmailConfig {
+  const url = process.env.APPS_SCRIPT_EMAIL_URL?.trim()
+  const token = process.env.APPS_SCRIPT_SHARED_TOKEN?.trim()
   const missing = [
-    !clientId ? 'GMAIL_CLIENT_ID' : null,
-    !clientSecret ? 'GMAIL_CLIENT_SECRET' : null,
-    !refreshToken ? 'GMAIL_REFRESH_TOKEN' : null,
-    !senderEmail ? 'GMAIL_SENDER_EMAIL' : null,
+    !url ? 'APPS_SCRIPT_EMAIL_URL' : null,
+    !token ? 'APPS_SCRIPT_SHARED_TOKEN' : null,
   ].filter(Boolean)
 
   if (missing.length) {
@@ -81,66 +67,11 @@ function readGmailConfig(): GmailConfig {
     )
   }
 
-  return {
-    clientId: clientId!,
-    clientSecret: clientSecret!,
-    refreshToken: refreshToken!,
-    senderEmail: senderEmail!,
-  }
-}
-
-async function getGmailAccessToken(config: GmailConfig): Promise<string> {
-  const now = Date.now()
-  if (
-    cachedAccessToken &&
-    cachedAccessToken.refreshToken === config.refreshToken &&
-    cachedAccessToken.clientId === config.clientId &&
-    cachedAccessToken.expiresAt > now + 60_000
-  ) {
-    return cachedAccessToken.value
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec(?:\?.*)?$/.test(url!)) {
+    throw new Error('APPS_SCRIPT_EMAIL_URL no parece ser una URL válida de implementación de Apps Script.')
   }
 
-  let response: Response
-  try {
-    response = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        refresh_token: config.refreshToken,
-        grant_type: 'refresh_token',
-      }).toString(),
-      signal: AbortSignal.timeout(15_000),
-    })
-  } catch {
-    throw new Error('No se pudo conectar con el servicio de autorización de Google.')
-  }
-
-  const payload = await response.json().catch(() => null) as {
-    access_token?: string
-    expires_in?: number
-    error?: string
-    error_description?: string
-  } | null
-
-  if (!response.ok || !payload?.access_token) {
-    const description = payload?.error_description || payload?.error || 'respuesta no válida'
-    throw new Error(
-      'Google no autorizó la renovación del acceso (' + response.status + '): ' +
-      safeDeliveryErrorMessage(description),
-    )
-  }
-
-  const expiresIn = Number(payload.expires_in) || 3600
-  cachedAccessToken = {
-    value: payload.access_token,
-    refreshToken: config.refreshToken,
-    clientId: config.clientId,
-    expiresAt: Date.now() + expiresIn * 1000,
-  }
-
-  return payload.access_token
+  return { url: url!, token: token! }
 }
 
 function escapeHtml(value: unknown): string {
@@ -247,71 +178,6 @@ function buildReceiptHtml(
     '</td></tr></table></body></html>'
 }
 
-function base64Lines(value: Buffer): string {
-  const encoded = value.toString('base64')
-  return encoded.match(/.{1,76}/g)?.join('\r\n') ?? ''
-}
-
-function buildRawEmail({
-  senderEmail,
-  recipientEmail,
-  saleId,
-  saleNumber,
-  deliveryId,
-  html,
-  images,
-}: {
-  senderEmail: string
-  recipientEmail: string
-  saleId: number
-  saleNumber: string
-  deliveryId: number
-  html: string
-  images: InlineQrImage[]
-}): string {
-  const boundary = 'natatorio-' + saleId + '-' + deliveryId + '-' + Date.now()
-  const domain = senderEmail.split('@')[1]
-  const subject = 'Comprobante de compra — Venta ' + saleNumber
-  const encodedSubject = Buffer.from(subject, 'utf8').toString('base64')
-  const encodedFromName = Buffer.from('Club Atlético Estudiantes', 'utf8').toString('base64')
-  const safeRecipient = normalizeSaleEmailAddress(recipientEmail)
-
-  if (!safeRecipient || safeRecipient !== recipientEmail) {
-    throw new Error('La dirección de correo del destinatario no es válida.')
-  }
-
-  const parts = [
-    'From: =?UTF-8?B?' + encodedFromName + '?= <' + senderEmail + '>',
-    'To: ' + safeRecipient,
-    'Subject: =?UTF-8?B?' + encodedSubject + '?=',
-    'Date: ' + new Date().toUTCString(),
-    'Message-ID: <natatorio-sale-' + saleId + '-delivery-' + deliveryId + '@' + domain + '>',
-    'MIME-Version: 1.0',
-    'Content-Type: multipart/related; boundary="' + boundary + '"',
-    '',
-    '--' + boundary,
-    'Content-Type: text/html; charset="UTF-8"',
-    'Content-Transfer-Encoding: base64',
-    '',
-    base64Lines(Buffer.from(html, 'utf8')),
-  ]
-
-  for (const image of images) {
-    parts.push(
-      '--' + boundary,
-      'Content-Type: image/png; name="' + image.filename + '"',
-      'Content-Transfer-Encoding: base64',
-      'Content-ID: <' + image.contentId + '>',
-      'Content-Disposition: inline; filename="' + image.filename + '"',
-      '',
-      base64Lines(image.content),
-    )
-  }
-
-  parts.push('--' + boundary + '--', '')
-  return Buffer.from(parts.join('\r\n'), 'utf8').toString('base64url')
-}
-
 async function buildSaleReceipt(saleId: number): Promise<SaleReceipt> {
   const [sale] = await db
     .select()
@@ -366,75 +232,76 @@ async function buildSaleReceipt(saleId: number): Promise<SaleReceipt> {
 }
 
 async function sendSaleReceiptEmail({
-  accessToken,
-  senderEmail,
+  config,
   recipientEmail,
   recipientName,
-  deliveryId,
   receipt,
 }: {
-  accessToken: string
-  senderEmail: string
+  config: AppsScriptEmailConfig
   recipientEmail: string
   recipientName: string
-  deliveryId: number
   receipt: SaleReceipt
-}): Promise<string> {
-  const html = buildReceiptHtml(receipt.sale, receipt.items, recipientName)
-  const raw = buildRawEmail({
-    senderEmail,
-    recipientEmail,
-    saleId: receipt.sale.id,
-    saleNumber: receipt.sale.saleNumber,
-    deliveryId,
-    html,
-    images: receipt.images,
-  })
+}): Promise<null> {
+  const htmlBody = buildReceiptHtml(receipt.sale, receipt.items, recipientName)
+  const subject = 'Comprobante de compra — Venta ' + receipt.sale.saleNumber
+  const inlineImages = receipt.images.map((image) => ({
+    cid: image.contentId,
+    filename: image.filename,
+    mimeType: 'image/png',
+    base64: image.content.toString('base64'),
+  }))
 
   let response: Response
   try {
-    response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+    response = await fetch(config.url, {
       method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + accessToken,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ raw }),
-      signal: AbortSignal.timeout(20_000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: config.token,
+        action: 'send',
+        recipient: recipientEmail,
+        subject,
+        htmlBody,
+        textBody: 'Comprobante de compra ' + receipt.sale.saleNumber +
+          ' del Club Atlético Estudiantes. Consultá los códigos QR y permisos en la versión HTML de este correo.',
+        inlineImages,
+      }),
+      signal: AbortSignal.timeout(45_000),
     })
   } catch {
     throw new DeliveryOutcomeUncertainError(
-      'No se pudo confirmar la respuesta de Gmail. Revisá la carpeta Enviados antes de reintentar.',
+      'No se pudo confirmar la respuesta de Apps Script. Revisá Gmail / Enviados antes de reintentar.',
     )
   }
 
   const payload = await response.json().catch(() => null) as {
-    id?: string
-    error?: { message?: string }
+    ok?: boolean
+    error?: string
   } | null
 
   if (!response.ok) {
     if (response.status >= 500) {
       throw new DeliveryOutcomeUncertainError(
-        'Gmail respondió con un error ' + response.status +
+        'Apps Script respondió con un error ' + response.status +
         '; el resultado del envío es incierto. Revisá Enviados antes de reintentar.',
       )
     }
-
-    const message = payload?.error?.message || 'HTTP ' + response.status
     throw new Error(
-      'Gmail rechazó el envío (' + response.status + '): ' +
-      safeDeliveryErrorMessage(message),
+      'Apps Script rechazó el envío (' + response.status + '): ' +
+      safeDeliveryErrorMessage(payload?.error || 'respuesta no válida'),
     )
   }
 
-  if (!payload?.id) {
-    throw new DeliveryOutcomeUncertainError(
-      'Gmail respondió sin confirmar el identificador del mensaje. Revisá Enviados antes de reintentar.',
+  if (!payload || payload.ok !== true) {
+    throw new Error(
+      'Apps Script no aceptó el envío: ' +
+      safeDeliveryErrorMessage(payload?.error || 'respuesta no válida'),
     )
   }
 
-  return payload.id
+  // GmailApp no devuelve un ID de mensaje. La confirmación ok:true alcanza
+  // para marcar el envío como aceptado, sin inventar un identificador.
+  return null
 }
 
 /**
@@ -550,15 +417,13 @@ export const processSaleEmailDeliveries = createServerFn({ method: 'POST' })
 
     const receipt = await buildSaleReceipt(data.saleId)
 
-    let config: GmailConfig | null = null
-    let accessToken: string | null = null
-    let authenticationError: unknown = null
+    let config: AppsScriptEmailConfig | null = null
+    let configurationError: unknown = null
 
     try {
-      config = readGmailConfig()
-      accessToken = await getGmailAccessToken(config)
+      config = readAppsScriptEmailConfig()
     } catch (error) {
-      authenticationError = error
+      configurationError = error
     }
 
     for (const candidate of candidates) {
@@ -583,17 +448,15 @@ export const processSaleEmailDeliveries = createServerFn({ method: 'POST' })
       if (!claimed) continue
 
       const attempt = await captureEmailDeliveryAttempt(async () => {
-        if (authenticationError) throw authenticationError
-        if (!config || !accessToken) {
-          throw new Error('No se pudo iniciar la sesión con Gmail.')
+        if (configurationError) throw configurationError
+        if (!config) {
+          throw new Error('No se pudo configurar el servicio de correo de Apps Script.')
         }
 
         return sendSaleReceiptEmail({
-          accessToken,
-          senderEmail: config.senderEmail,
+          config,
           recipientEmail: candidate.normalizedEmail,
           recipientName: candidate.recipientName,
-          deliveryId: candidate.id,
           receipt,
         })
       })
