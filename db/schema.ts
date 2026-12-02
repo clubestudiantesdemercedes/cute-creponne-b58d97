@@ -153,6 +153,7 @@ export const sales = pgTable('sales', {
   createdByUserId: integer('created_by_user_id').notNull().references(() => users.id),
   totalAmount: integer('total_amount').notNull(),
   paymentMethod: text('payment_method').notNull(), // efectivo | transferencia | mercadopago | tarjeta | otro
+  receiptNumber: text('receipt_number'),
   status: text('status').notNull().default('pagada'), // pagada | anulada
   notes: text('notes'),
   voidReason: text('void_reason'),
