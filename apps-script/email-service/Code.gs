@@ -10,8 +10,9 @@ function doPost(e) {
       throw new Error('Acción no válida.');
     }
 
-    var result = sendEmail_(payload);
-    return jsonResponse_({ ok: true, messageId: result.messageId });
+    sendEmail_(payload);
+    // GmailApp.sendEmail no devuelve un identificador real del mensaje.
+    return jsonResponse_({ ok: true });
   } catch (error) {
     console.error(error);
     return jsonResponse_({
