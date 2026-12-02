@@ -26,7 +26,7 @@ function sendEmail_(payload) {
   if (Object.keys(inlineImages).length) options.inlineImages = inlineImages;
 
   GmailApp.sendEmail(recipient, subject, textBody, options);
-  return { messageId: 'accepted-' + new Date().getTime() };
+  return { accepted: true };
 }
 
 function isValidEmail_(email) {
