@@ -115,13 +115,19 @@ test('una respuesta incierta requiere revisión antes de reintentar', async () =
   assert.equal(result.providerMessageId, null)
 })
 
-test('el envío exitoso registra el identificador del proveedor', async () => {
-  const result = await captureEmailDeliveryAttempt(async () => 'gmail-message-123')
+test('el envío exitoso puede confirmarse sin un ID de mensaje del proveedor', async () => {
+  const result = await captureEmailDeliveryAttempt(async () => null)
   assert.deepEqual(result, {
     status: 'enviado',
-    providerMessageId: 'gmail-message-123',
+    providerMessageId: null,
     lastError: null,
   })
+})
+
+test('si el proveedor devuelve un ID, se conserva', async () => {
+  const result = await captureEmailDeliveryAttempt(async () => 'gmail-message-123')
+  assert.equal(result.status, 'enviado')
+  assert.equal(result.providerMessageId, 'gmail-message-123')
 })
 
 test('la validación rechaza múltiples direcciones dentro del mismo campo', () => {
