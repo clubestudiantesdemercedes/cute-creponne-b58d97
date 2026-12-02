@@ -354,6 +354,7 @@ function ReportesPage() {
                 <th className="py-2">Hora</th>
                 <th className="py-2">Total</th>
                 <th className="py-2">Método</th>
+                <th className="py-2">N° recibo</th>
                 <th className="py-2">Estado</th>
               </tr>
             </thead>
@@ -374,11 +375,12 @@ function ReportesPage() {
                     <td className="py-2">{formatDateTimeAR(s.createdAt)}</td>
                     <td className="py-2">{formatARS(s.totalAmount)}</td>
                     <td className="py-2">{s.paymentMethod === 'sin_cargo' ? 'Sin cargo' : s.paymentMethod}</td>
+                    <td className="py-2">{s.receiptNumber || '—'}</td>
                     <td className="py-2 capitalize">{s.status}</td>
                   </tr>
                   {openSaleId === s.id && (
                     <tr key={`${s.id}-detail`}>
-                      <td colSpan={5} className="bg-slate-50 px-3 py-3">
+                      <td colSpan={6} className="bg-slate-50 px-3 py-3">
                         {detailLoading && (
                           <p className="text-slate-500 text-sm">Cargando detalle...</p>
                         )}
@@ -387,6 +389,7 @@ function ReportesPage() {
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="text-xs text-slate-600">
                                 Registró: <strong>{saleDetail.createdByName}</strong>
+                                {' · '}Recibo manual: <strong>{saleDetail.sale.receiptNumber || '—'}</strong>
                               </div>
                               {saleDetail.sale.status !== 'anulada' && !s.cashClosed && (initial.user?.role === 'admin' || saleDetail.sale.createdByUserId === initial.user?.userId) && (
                                 <button
