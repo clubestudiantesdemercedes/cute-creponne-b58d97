@@ -1952,6 +1952,9 @@ function Carrito({
   const [method, setMethod] =
     useState('efectivo')
 
+  const [receiptNumber, setReceiptNumber] =
+    useState('')
+
   const [loading, setLoading] =
     useState(false)
 
@@ -1959,6 +1962,12 @@ function Carrito({
     useState<string | null>(null)
 
   async function confirm() {
+    const isFreeSale = cart.length > 0 && cart.every((item) => item.isFree)
+    if (!isFreeSale && !receiptNumber.trim()) {
+      setError('Ingresá el número del recibo manual antes de confirmar la venta.')
+      return
+    }
+
     setLoading(true)
     setError(null)
 
@@ -1973,6 +1982,7 @@ function Carrito({
             isJubilado: !!i.isJubilado,
           })),
           paymentMethod: cart.length > 0 && cart.every((item) => item.isFree) ? 'sin_cargo' : method as any,
+          receiptNumber: isFreeSale ? null : receiptNumber.trim(),
         },
       })
 
@@ -2076,7 +2086,7 @@ function Carrito({
             onChange={(e) =>
               setMethod(e.target.value)
             }
-            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 mb-4"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 mb-3"
           >
             {PAYMENT_METHODS.map((m) => (
               <option
@@ -2087,6 +2097,19 @@ function Carrito({
               </option>
             ))}
           </select>
+
+          <label className="block text-sm font-medium text-slate-700 mb-1">
+            Número de recibo <span className="text-red-600">*</span>
+          </label>
+          <input
+            type="text"
+            value={receiptNumber}
+            onChange={(e) => setReceiptNumber(e.target.value)}
+            placeholder="Ingresá el número del recibo manual"
+            maxLength={80}
+            required
+            className="w-full rounded-lg border border-slate-300 px-3 py-2.5 mb-4"
+          />
           </>}
 
           {error && (
