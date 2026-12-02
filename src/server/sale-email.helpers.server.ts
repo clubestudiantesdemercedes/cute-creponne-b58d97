@@ -106,7 +106,7 @@ export class DeliveryOutcomeUncertainError extends Error {
 
 /** Captura errores del proveedor para que no se propaguen a la operación de venta. */
 export async function captureEmailDeliveryAttempt(
-  send: () => Promise<string>,
+  send: () => Promise<string | null>,
 ): Promise<{
   status: 'enviado' | 'fallido' | 'en_revision'
   providerMessageId: string | null
