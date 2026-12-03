@@ -23,7 +23,7 @@ export const listUsers = createServerFn({ method: 'GET' }).handler(async () => {
   return rows.map((row) => ({
     ...row,
     // Solo la cuenta administradora general puede restablecer contraseñas ajenas.
-    canResetPasswords: requester.username === 'jsiri',
+    canResetPasswords: user.username === 'jsiri',
   }))
 })
 
