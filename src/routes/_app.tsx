@@ -6,7 +6,7 @@ export const Route = createFileRoute('/_app')({
   beforeLoad: async ({ location }) => {
     const user = await getCurrentUser()
     if (!user) throw redirect({ to: '/login' })
-    if (user.role === 'guardavidas' && !['/', '/ingreso'].includes(location.pathname)) {
+    if (user.role === 'guardavidas' && !['/', '/ingreso', '/mi-cuenta'].includes(location.pathname)) {
       throw redirect({ to: '/' })
     }
     return { user }
