@@ -15,6 +15,7 @@ import {
   Menu,
   X,
   LogOut,
+  KeyRound,
 } from 'lucide-react'
 import type { SessionUser } from '@/lib/session.server'
 import { logout } from '@/server/auth.functions'
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/caja', label: 'Cierre de caja', icon: Wallet, roles: ['admin'] },
   { to: '/usuarios', label: 'Usuarios', icon: UserCog, roles: ['admin'] },
   { to: '/config', label: 'Configuración', icon: Settings, roles: ['admin'] },
+  { to: '/mi-cuenta', label: 'Mi cuenta', icon: KeyRound, roles: ['admin', 'operador', 'guardavidas'] },
 ]
 
 export function AppShell({ user, children }: { user: SessionUser; children: React.ReactNode }) {
@@ -57,7 +59,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
       <header className="md:hidden sticky top-0 z-30 bg-blue-900 text-white flex items-center justify-between px-4 py-3 shadow">
         <div className="flex items-center gap-2">
           <img src="/escudo.png" alt="Escudo del Club Atlético Estudiantes" className="h-8 w-8 rounded-md bg-white object-contain p-0.5" />
-          <span className="font-semibold text-sm">Natatorio Estudiantes</span>
+          <span className="font-semibold text-sm">Pileta Temporada 26/27 CAE</span>
         </div>
         <button onClick={() => setOpen(!open)} aria-label="Menú" className="p-1">
           {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -72,7 +74,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <img src="/escudo.png" alt="Escudo del Club Atlético Estudiantes" className="h-11 w-11 rounded-md bg-white object-contain p-1" />
           <div>
             <p className="font-bold leading-tight text-sm">Club Atlético Estudiantes</p>
-            <p className="text-blue-300 text-xs">Natatorio</p>
+            <p className="text-blue-300 text-xs">Pileta Temporada 26/27</p>
           </div>
         </div>
         <ul className="py-2">
