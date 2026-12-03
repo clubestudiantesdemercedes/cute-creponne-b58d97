@@ -20,12 +20,16 @@ export const listUsers = createServerFn({ method: 'GET' }).handler(async () => {
     .select({ id: users.id, username: users.username, fullName: users.fullName, role: users.role, active: users.active })
     .from(users)
     .orderBy(users.fullName)
-  return rows
+  return rows.map((row) => ({
+    ...row,
+    // Solo la cuenta administradora general puede restablecer contraseñas ajenas.
+    canResetPasswords: requester.username === 'jsiri',
+  }))
 })
 
 const UserInput = z.object({
   username: z.string().trim().min(3, 'El usuario debe tener al menos 3 caracteres.'),
-  password: z.string().min(6, 'La contraseña debe tener al menos 6 caracteres.').optional(),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres.').max(128).optional(),
   fullName: z.string().trim().min(1, 'Ingresá el nombre completo.'),
   role: z.enum(['admin', 'operador', 'guardavidas']),
   active: z.boolean().default(true),
@@ -69,6 +73,10 @@ export const updateUser = createServerFn({ method: 'POST' })
 
     const [target] = await db.select().from(users).where(eq(users.id, data.id))
     if (!target) throw new Error('No se encontró el usuario que querés modificar.')
+
+    if (data.password && (requester.username !== 'jsiri' || requester.userId === data.id)) {
+      throw new Error('Cada usuario cambia su propia contraseña desde Mi cuenta. Solo jsiri puede restablecer la contraseña de otra cuenta.')
+    }
 
     const username = data.username.toLowerCase()
     const [duplicate] = await db.select({ id: users.id }).from(users).where(eq(users.username, username))
