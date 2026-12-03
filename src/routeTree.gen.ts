@@ -22,6 +22,7 @@ import { Route as AppIngresoRouteImport } from './routes/_app.ingreso'
 import { Route as AppConveniosRouteImport } from './routes/_app.convenios'
 import { Route as AppConfigRouteImport } from './routes/_app.config'
 import { Route as AppCajaRouteImport } from './routes/_app.caja'
+import { Route as AppMiCuentaRouteImport } from './routes/_app.mi-cuenta'
 
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
@@ -87,10 +88,16 @@ const AppCajaRoute = AppCajaRouteImport.update({
   path: '/caja',
   getParentRoute: () => AppRoute,
 } as any)
+const AppMiCuentaRoute = AppMiCuentaRouteImport.update({
+  id: '/mi-cuenta',
+  path: '/mi-cuenta',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/mi-cuenta': typeof AppMiCuentaRoute
   '/caja': typeof AppCajaRoute
   '/config': typeof AppConfigRoute
   '/convenios': typeof AppConveniosRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/mi-cuenta': typeof AppMiCuentaRoute
   '/caja': typeof AppCajaRoute
   '/config': typeof AppConfigRoute
   '/convenios': typeof AppConveniosRoute
@@ -121,6 +129,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/caja': typeof AppCajaRoute
+  '/_app/mi-cuenta': typeof AppMiCuentaRoute
   '/_app/config': typeof AppConfigRoute
   '/_app/convenios': typeof AppConveniosRoute
   '/_app/ingreso': typeof AppIngresoRoute
@@ -137,6 +146,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/login'
+    | '/mi-cuenta'
     | '/caja'
     | '/config'
     | '/convenios'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/mi-cuenta'
     | '/caja'
     | '/config'
     | '/convenios'
@@ -166,6 +177,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/login'
     | '/_app/caja'
+    | '/_app/mi-cuenta'
     | '/_app/config'
     | '/_app/convenios'
     | '/_app/ingreso'
@@ -276,11 +288,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCajaRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/mi-cuenta': {
+      id: '/_app/mi-cuenta'
+      path: '/mi-cuenta'
+      fullPath: '/mi-cuenta'
+      preLoaderRoute: typeof AppMiCuentaRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
   AppCajaRoute: typeof AppCajaRoute
+  AppMiCuentaRoute: typeof AppMiCuentaRoute
   AppConfigRoute: typeof AppConfigRoute
   AppConveniosRoute: typeof AppConveniosRoute
   AppIngresoRoute: typeof AppIngresoRoute
@@ -295,6 +315,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppCajaRoute: AppCajaRoute,
+  AppMiCuentaRoute: AppMiCuentaRoute,
   AppConfigRoute: AppConfigRoute,
   AppConveniosRoute: AppConveniosRoute,
   AppIngresoRoute: AppIngresoRoute,
