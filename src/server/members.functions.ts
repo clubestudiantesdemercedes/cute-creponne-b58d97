@@ -139,7 +139,12 @@ function parseCsv(text: string): string[][] {
   let cur: string[] = []
   let field = ''
   let inQuotes = false
-  const delimiter = text.includes(';') && !text.includes(',') ? ';' : ','
+  // Elegir el separador usando únicamente la primera línea (encabezados).
+  // No mirar todo el archivo: los domicilios pueden contener comas, por ejemplo "KM 103,5".
+  const firstLine = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/, 1)[0] ?? ''
+  const semicolonCount = (firstLine.match(/;/g) ?? []).length
+  const commaCount = (firstLine.match(/,/g) ?? []).length
+  const delimiter = semicolonCount >= commaCount ? ';' : ','
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (inQuotes) {
@@ -224,8 +229,6 @@ export const previewMembersImport = createServerFn({ method: 'POST' })
       }
       if (!obj.dni) errors.push('Falta DNI')
       else obj.dni = normalizeDni(obj.dni)
-      if (!obj.firstName) errors.push('Falta nombre')
-      if (!obj.lastName) errors.push('Falta apellido')
       if (!obj.firstName) errors.push('Falta nombre')
       if (!obj.lastName) errors.push('Falta apellido')
 
