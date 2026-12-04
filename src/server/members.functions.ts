@@ -141,7 +141,7 @@ function parseCsv(text: string): string[][] {
   let inQuotes = false
   // Elegir el separador usando únicamente la primera línea (encabezados).
   // No mirar todo el archivo: los domicilios pueden contener comas, por ejemplo "KM 103,5".
-  const firstLine = text.replace(/^\\uFEFF/, '').split(/\\r?\\n/, 1)[0] ?? ''
+  const firstLine = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0] ?? ''
   const semicolonCount = (firstLine.match(/;/g) ?? []).length
   const commaCount = (firstLine.match(/,/g) ?? []).length
   const delimiter = semicolonCount >= commaCount ? ';' : ','
