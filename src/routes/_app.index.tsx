@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import { useState } from 'react'
 import { Users, ShoppingCart, DoorOpen, DollarSign, IdCard, AlertTriangle } from 'lucide-react'
-import { getDashboardStats } from '@/server/dashboard.functions'
+import { getDashboardStats, getDashboardActivePlans, getDashboardEnabledPeople, getDashboardSalesToday } from '@/server/dashboard.functions'
 import { listExpiringPermits } from '@/server/permits.functions'
 import { formatARS, formatDateAR } from '@/lib/format'
 
@@ -64,21 +65,30 @@ function Card({
   label,
   value,
   accent,
+  onClick,
+  expanded,
 }: {
   icon: React.ComponentType<{ className?: string }>
   label: string
   value: string
   accent: string
+  onClick?: () => void
+  expanded?: boolean
 }) {
   return (
     <div className="bg-white rounded-xl shadow-sm p-5 flex items-center gap-4">
       <div className={`${accent} p-3 rounded-lg`}>
         <Icon className="w-6 h-6 text-white" />
       </div>
-      <div>
-        <p className="text-sm text-slate-500">{label}</p>
-        <p className="text-2xl font-bold text-slate-900">{value}</p>
+      <div className="flex-1 min-w-0">
+        {onClick ? <button type="button" onClick={onClick} aria-expanded={!!expanded} className="text-left w-full"><p className="text-sm text-slate-500">{label} <span className="text-blue-700 text-xs">{expanded ? '− Ocultar' : '· Ver detalle'}</span></p><p className="text-2xl font-bold text-slate-900">{value}</p></button> : <><p className="text-sm text-slate-500">{label}</p><p className="text-2xl font-bold text-slate-900">{value}</p></>}
       </div>
+      {(stats.role === 'operador' || stats.role === 'guardavidas') && (
+        <div className="bg-white rounded-xl shadow-sm p-5">
+          <h2 className="font-semibold text-slate-900 mb-3">Personas con planes activos</h2>
+          {!activePlansLoaded ? <p className="text-sm text-slate-500">Cargando listado…</p> : activePlans.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2">Vencimiento</th></tr></thead><tbody className="divide-y divide-slate-100">{activePlans.map((p, i) => <tr key={`${p.personId}-${p.planName}-${p.endDate}-${i}`}><td className="py-2 pr-3">{p.lastName}, {p.firstName}</td><td className="py-2 pr-3">{p.planName}</td><td className="py-2 whitespace-nowrap">{formatDateAR(p.endDate)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay personas con planes activos.</p>}
+        </div>
+      )}
     </div>
   )
 }
@@ -88,6 +98,25 @@ function Dashboard() {
   const stats = data?.stats ?? EMPTY_STATS
   const expiring = data?.expiring ?? EMPTY_EXPIRING
   const loadError = data?.loadError ?? null
+  const [detail, setDetail] = useState<'people' | 'sales' | null>(null)
+  const [peopleRows, setPeopleRows] = useState<Awaited<ReturnType<typeof getDashboardEnabledPeople>>>([])
+  const [salesRows, setSalesRows] = useState<Awaited<ReturnType<typeof getDashboardSalesToday>>>([])
+  const [detailLoading, setDetailLoading] = useState(false)
+  const [detailError, setDetailError] = useState<string | null>(null)
+  const [activePlans, setActivePlans] = useState<Awaited<ReturnType<typeof getDashboardActivePlans>>>([])
+  const [activePlansLoaded, setActivePlansLoaded] = useState(false)
+
+  async function toggleDetail(next: 'people' | 'sales') {
+    if (detail === next) { setDetail(null); return }
+    setDetail(next); setDetailError(null); setDetailLoading(true)
+    try { if (next === 'people') setPeopleRows(await getDashboardEnabledPeople()); else setSalesRows(await getDashboardSalesToday()) }
+    catch (error) { setDetailError(error instanceof Error ? error.message : 'No se pudo cargar el detalle.') }
+    finally { setDetailLoading(false) }
+  }
+
+  useState(() => {
+    if (stats.role === 'operador' || stats.role === 'guardavidas') getDashboardActivePlans().then((rows) => { setActivePlans(rows); setActivePlansLoaded(true) }).catch(() => setActivePlansLoaded(true))
+  })
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -128,11 +157,13 @@ function Dashboard() {
           label="Personas habilitadas"
           value={String(stats.personasHabilitadas)}
           accent="bg-blue-800"
+          onClick={() => void toggleDetail('people')}
+          expanded={detail === 'people'}
         />
         <Card icon={DoorOpen} label="Ingresos hoy" value={String(stats.ingresosHoy)} accent="bg-emerald-600" />
         {stats.role !== 'guardavidas' && (
           <>
-            <Card icon={ShoppingCart} label="Ventas hoy" value={String(stats.ventasHoy)} accent="bg-amber-600" />
+            <Card icon={ShoppingCart} label="Ventas hoy" value={String(stats.ventasHoy)} accent="bg-amber-600" onClick={stats.role === 'operador' ? () => void toggleDetail('sales') : undefined} expanded={detail === 'sales'} />
             <Card icon={DollarSign} label="Recaudación hoy" value={formatARS(stats.recaudacionHoy)} accent="bg-red-700" />
           </>
         )}
@@ -144,6 +175,13 @@ function Dashboard() {
          accent="bg-violet-600"
         />
       </div>
+
+      {detail && (
+        <div className="bg-white rounded-xl shadow-sm p-5">
+          <div className="flex items-center justify-between mb-3"><h2 className="font-semibold">{detail === 'people' ? 'Personas habilitadas' : 'Ventas de hoy'}</h2><button type="button" onClick={() => setDetail(null)} className="text-sm text-blue-800 underline">Cerrar</button></div>
+          {detailLoading ? <p className="text-sm text-slate-500">Cargando detalle…</p> : detailError ? <p className="text-sm text-red-700">{detailError}</p> : detail === 'people' ? (peopleRows.length ? <ol className="divide-y divide-slate-100 text-sm">{peopleRows.map((p) => <li key={p.personId} className="py-2">{p.lastName}, {p.firstName}</li>)}</ol> : <p className="text-sm text-slate-500">No hay personas habilitadas.</p>) : (salesRows.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2 pr-3">Importe</th><th className="py-2">Forma de pago</th></tr></thead><tbody className="divide-y divide-slate-100">{salesRows.map((sale, i) => <tr key={`${sale.saleId}-${i}`}><td className="py-2 pr-3">{sale.lastName}, {sale.firstName}</td><td className="py-2 pr-3">{sale.planName}</td><td className="py-2 pr-3 whitespace-nowrap">{formatARS(sale.amount)}</td><td className="py-2">{sale.paymentMethod}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay ventas registradas hoy.</p>)}
+        </div>
+      )}
 
       {stats.role !== 'guardavidas' && (
       <div className="bg-white rounded-xl shadow-sm p-5">
