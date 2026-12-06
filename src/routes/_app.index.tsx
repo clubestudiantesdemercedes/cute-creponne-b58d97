@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Users, ShoppingCart, DoorOpen, DollarSign, IdCard, AlertTriangle } from 'lucide-react'
 import { getDashboardStats, getDashboardActivePlans, getDashboardEnabledPeople, getDashboardSalesToday } from '@/server/dashboard.functions'
 import { listExpiringPermits } from '@/server/permits.functions'
@@ -83,12 +83,7 @@ function Card({
       <div className="flex-1 min-w-0">
         {onClick ? <button type="button" onClick={onClick} aria-expanded={!!expanded} className="text-left w-full"><p className="text-sm text-slate-500">{label} <span className="text-blue-700 text-xs">{expanded ? '− Ocultar' : '· Ver detalle'}</span></p><p className="text-2xl font-bold text-slate-900">{value}</p></button> : <><p className="text-sm text-slate-500">{label}</p><p className="text-2xl font-bold text-slate-900">{value}</p></>}
       </div>
-      {(stats.role === 'operador' || stats.role === 'guardavidas') && (
-        <div className="bg-white rounded-xl shadow-sm p-5">
-          <h2 className="font-semibold text-slate-900 mb-3">Personas con planes activos</h2>
-          {!activePlansLoaded ? <p className="text-sm text-slate-500">Cargando listado…</p> : activePlans.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2">Vencimiento</th></tr></thead><tbody className="divide-y divide-slate-100">{activePlans.map((p, i) => <tr key={`${p.personId}-${p.planName}-${p.endDate}-${i}`}><td className="py-2 pr-3">{p.lastName}, {p.firstName}</td><td className="py-2 pr-3">{p.planName}</td><td className="py-2 whitespace-nowrap">{formatDateAR(p.endDate)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay personas con planes activos.</p>}
-        </div>
-      )}
+
     </div>
   )
 }
@@ -114,9 +109,11 @@ function Dashboard() {
     finally { setDetailLoading(false) }
   }
 
-  useState(() => {
-    if (stats.role === 'operador' || stats.role === 'guardavidas') getDashboardActivePlans().then((rows) => { setActivePlans(rows); setActivePlansLoaded(true) }).catch(() => setActivePlansLoaded(true))
-  })
+  useEffect(() => {
+    if (stats.role === 'operador' || stats.role === 'guardavidas') {
+      getDashboardActivePlans().then((rows) => { setActivePlans(rows); setActivePlansLoaded(true) }).catch(() => setActivePlansLoaded(true))
+    }
+  }, [stats.role])
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -220,6 +217,12 @@ function Dashboard() {
           )}
         </ul>
       </div>
+      )}
+      {(stats.role === 'operador' || stats.role === 'guardavidas') && (
+        <div className="bg-white rounded-xl shadow-sm p-5">
+          <h2 className="font-semibold text-slate-900 mb-3">Personas con planes activos</h2>
+          {!activePlansLoaded ? <p className="text-sm text-slate-500">Cargando listado…</p> : activePlans.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2">Vencimiento</th></tr></thead><tbody className="divide-y divide-slate-100">{activePlans.map((p, i) => <tr key={`${p.personId}-${p.planName}-${p.endDate}-${i}`}><td className="py-2 pr-3">{p.lastName}, {p.firstName}</td><td className="py-2 pr-3">{p.planName}</td><td className="py-2 whitespace-nowrap">{formatDateAR(p.endDate)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay personas con planes activos.</p>}
+        </div>
       )}
     </div>
   )
