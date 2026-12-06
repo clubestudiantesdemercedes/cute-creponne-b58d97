@@ -111,7 +111,7 @@ function Dashboard() {
   }
 
   useEffect(() => {
-    if (stats.role === 'operador' || stats.role === 'guardavidas') {
+    if (stats.role === 'admin' || stats.role === 'operador' || stats.role === 'guardavidas') {
       getDashboardActivePlans().then((rows) => { setActivePlans(rows); setActivePlansLoaded(true) }).catch((error) => { setActivePlansError(error instanceof Error ? error.message : 'No se pudo cargar el listado.'); setActivePlansLoaded(true) })
     }
   }, [stats.role])
@@ -155,13 +155,13 @@ function Dashboard() {
           label="Personas habilitadas"
           value={String(stats.personasHabilitadas)}
           accent="bg-blue-800"
-          onClick={stats.role !== 'admin' ? () => void toggleDetail('people') : undefined}
+          onClick={() => void toggleDetail('people')}
           expanded={detail === 'people'}
         />
         <Card icon={DoorOpen} label="Ingresos hoy" value={String(stats.ingresosHoy)} accent="bg-emerald-600" />
         {stats.role !== 'guardavidas' && (
           <>
-            <Card icon={ShoppingCart} label="Ventas hoy" value={String(stats.ventasHoy)} accent="bg-amber-600" onClick={stats.role === 'operador' ? () => void toggleDetail('sales') : undefined} expanded={detail === 'sales'} />
+            <Card icon={ShoppingCart} label="Ventas hoy" value={String(stats.ventasHoy)} accent="bg-amber-600" onClick={() => void toggleDetail('sales')} expanded={detail === 'sales'} />
             <Card icon={DollarSign} label="Recaudación hoy" value={formatARS(stats.recaudacionHoy)} accent="bg-red-700" />
           </>
         )}
@@ -219,7 +219,7 @@ function Dashboard() {
         </ul>
       </div>
       )}
-      {(stats.role === 'operador' || stats.role === 'guardavidas') && (
+      {(stats.role === 'admin' || stats.role === 'operador' || stats.role === 'guardavidas') && (
         <div className="bg-white rounded-xl shadow-sm p-5">
           <h2 className="font-semibold text-slate-900 mb-3">Personas con planes activos</h2>
           {!activePlansLoaded ? <p className="text-sm text-slate-500">Cargando listado…</p> : activePlansError ? <p className="text-sm text-red-700">{activePlansError}</p> : activePlans.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2">Vencimiento</th></tr></thead><tbody className="divide-y divide-slate-100">{activePlans.map((p, i) => <tr key={`${p.personId}-${p.planName}-${p.endDate}-${i}`}><td className="py-2 pr-3">{p.lastName}, {p.firstName}</td><td className="py-2 pr-3">{p.planName}</td><td className="py-2 whitespace-nowrap">{formatDateAR(p.endDate)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay personas con planes activos.</p>}
