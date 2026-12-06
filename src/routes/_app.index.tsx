@@ -154,7 +154,7 @@ function Dashboard() {
           label="Personas habilitadas"
           value={String(stats.personasHabilitadas)}
           accent="bg-blue-800"
-          onClick={() => void toggleDetail('people')}
+          onClick={stats.role !== 'admin' ? () => void toggleDetail('people') : undefined}
           expanded={detail === 'people'}
         />
         <Card icon={DoorOpen} label="Ingresos hoy" value={String(stats.ingresosHoy)} accent="bg-emerald-600" />
