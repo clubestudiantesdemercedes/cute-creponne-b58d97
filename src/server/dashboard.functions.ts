@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ne, eq } from 'drizzle-orm'
 import { db } from './db.server'
-import { sales, entries, permits, people, members } from '../../db/schema'
+import { sales, saleItems, entries, permits, people, members, plans } from '../../db/schema'
 import { requireUser } from './auth.server'
 import { todayISO } from '@/lib/format'
 
@@ -98,4 +98,24 @@ export const getDashboardStats = createServerFn({ method: 'GET' }).handler(async
       ingresosHoy: entriesToday.length,
       recaudacionHoy,
     }
+})
+export const getDashboardActivePlans = createServerFn({ method: 'GET' }).handler(async () => {
+  await requireUser(['operador', 'guardavidas', 'admin'])
+  const rows = await db.select({ personId: people.id, firstName: people.firstName, lastName: people.lastName, planName: plans.name, endDate: permits.endDate, status: permits.status, startDate: permits.startDate, personStatus: people.status }).from(permits).innerJoin(people, eq(permits.personId, people.id)).innerJoin(plans, eq(permits.planId, plans.id)).where(ne(permits.status, 'anulado'))
+  return rows.filter((r) => r.personStatus === 'activo' && computeLiveStatus(r) === 'activo').sort((a, b) => a.lastName.localeCompare(b.lastName, 'es', { sensitivity: 'base' }) || a.firstName.localeCompare(b.firstName, 'es', { sensitivity: 'base' }) || a.planName.localeCompare(b.planName, 'es', { sensitivity: 'base' }))
+})
+
+export const getDashboardEnabledPeople = createServerFn({ method: 'GET' }).handler(async () => {
+  await requireUser(['admin', 'operador', 'guardavidas'])
+  const rows = await db.select({ personId: people.id, firstName: people.firstName, lastName: people.lastName, personStatus: people.status, permitStatus: permits.status, startDate: permits.startDate, endDate: permits.endDate }).from(permits).innerJoin(people, eq(permits.personId, people.id)).where(ne(permits.status, 'anulado'))
+  const unique = new Map<number, { personId: number; firstName: string; lastName: string }>()
+  for (const r of rows) if (r.personStatus === 'activo' && computeLiveStatus({ status: r.permitStatus, startDate: r.startDate, endDate: r.endDate }) === 'activo') unique.set(r.personId, { personId: r.personId, firstName: r.firstName, lastName: r.lastName })
+  return [...unique.values()].sort((a, b) => a.lastName.localeCompare(b.lastName, 'es', { sensitivity: 'base' }) || a.firstName.localeCompare(b.firstName, 'es', { sensitivity: 'base' }))
+})
+
+export const getDashboardSalesToday = createServerFn({ method: 'GET' }).handler(async () => {
+  await requireUser(['admin', 'operador'])
+  const today = todayISO()
+  const rows = await db.select({ saleId: sales.id, createdAt: sales.createdAt, status: sales.status, paymentMethod: sales.paymentMethod, firstName: people.firstName, lastName: people.lastName, planName: plans.name, amount: saleItems.unitPrice }).from(sales).innerJoin(saleItems, eq(saleItems.saleId, sales.id)).innerJoin(people, eq(saleItems.personId, people.id)).innerJoin(plans, eq(saleItems.planId, plans.id))
+  return rows.filter((r) => r.status !== 'anulada' && toDateISO(r.createdAt) === today).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map((r) => ({ saleId: r.saleId, firstName: r.firstName, lastName: r.lastName, planName: r.planName, amount: r.amount, paymentMethod: r.paymentMethod }))
 })
