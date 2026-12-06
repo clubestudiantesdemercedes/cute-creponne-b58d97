@@ -100,6 +100,7 @@ function Dashboard() {
   const [detailError, setDetailError] = useState<string | null>(null)
   const [activePlans, setActivePlans] = useState<Awaited<ReturnType<typeof getDashboardActivePlans>>>([])
   const [activePlansLoaded, setActivePlansLoaded] = useState(false)
+  const [activePlansError, setActivePlansError] = useState<string | null>(null)
 
   async function toggleDetail(next: 'people' | 'sales') {
     if (detail === next) { setDetail(null); return }
@@ -111,7 +112,7 @@ function Dashboard() {
 
   useEffect(() => {
     if (stats.role === 'operador' || stats.role === 'guardavidas') {
-      getDashboardActivePlans().then((rows) => { setActivePlans(rows); setActivePlansLoaded(true) }).catch(() => setActivePlansLoaded(true))
+      getDashboardActivePlans().then((rows) => { setActivePlans(rows); setActivePlansLoaded(true) }).catch((error) => { setActivePlansError(error instanceof Error ? error.message : 'No se pudo cargar el listado.'); setActivePlansLoaded(true) })
     }
   }, [stats.role])
 
@@ -221,7 +222,7 @@ function Dashboard() {
       {(stats.role === 'operador' || stats.role === 'guardavidas') && (
         <div className="bg-white rounded-xl shadow-sm p-5">
           <h2 className="font-semibold text-slate-900 mb-3">Personas con planes activos</h2>
-          {!activePlansLoaded ? <p className="text-sm text-slate-500">Cargando listado…</p> : activePlans.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2">Vencimiento</th></tr></thead><tbody className="divide-y divide-slate-100">{activePlans.map((p, i) => <tr key={`${p.personId}-${p.planName}-${p.endDate}-${i}`}><td className="py-2 pr-3">{p.lastName}, {p.firstName}</td><td className="py-2 pr-3">{p.planName}</td><td className="py-2 whitespace-nowrap">{formatDateAR(p.endDate)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay personas con planes activos.</p>}
+          {!activePlansLoaded ? <p className="text-sm text-slate-500">Cargando listado…</p> : activePlansError ? <p className="text-sm text-red-700">{activePlansError}</p> : activePlans.length ? <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b text-slate-500"><th className="py-2 pr-3">Apellido y nombre</th><th className="py-2 pr-3">Plan</th><th className="py-2">Vencimiento</th></tr></thead><tbody className="divide-y divide-slate-100">{activePlans.map((p, i) => <tr key={`${p.personId}-${p.planName}-${p.endDate}-${i}`}><td className="py-2 pr-3">{p.lastName}, {p.firstName}</td><td className="py-2 pr-3">{p.planName}</td><td className="py-2 whitespace-nowrap">{formatDateAR(p.endDate)}</td></tr>)}</tbody></table></div> : <p className="text-sm text-slate-500">No hay personas con planes activos.</p>}
         </div>
       )}
     </div>
