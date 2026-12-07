@@ -11,8 +11,15 @@ type SessionData = {
   user?: SessionUser
 }
 
+const configuredSessionPassword =
+  process.env.SESSION_SECRET ?? process.env.session_secret
+
+if (process.env.NODE_ENV === 'production' && !configuredSessionPassword) {
+  throw new Error('Falta configurar SESSION_SECRET en el entorno de producción.')
+}
+
 const SESSION_PASSWORD =
-  process.env.SESSION_SECRET ??
+  configuredSessionPassword ??
   'natatorio-estudiantes-dev-secret-please-set-SESSION_SECRET-env-var-32chars'
 
 export function getAppSession() {
