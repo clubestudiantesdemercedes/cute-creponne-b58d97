@@ -188,6 +188,8 @@ async function resolveFieldEntryCharge(item: {
     .select({
       conventionId: conventions.id,
       isFree: conventions.isFree,
+      startDate: conventions.startDate,
+      endDate: conventions.endDate,
     })
     .from(conventionBeneficiaries)
     .innerJoin(conventions, eq(conventionBeneficiaries.conventionId, conventions.id))
@@ -197,23 +199,29 @@ async function resolveFieldEntryCharge(item: {
       eq(conventions.status, 'activo'),
     ))
 
-  const activeFreeConvention = eligible.find((row) => row.isFree)
-  const selectedFreeConvention = item.conventionId
-    ? eligible.find((row) => row.conventionId === item.conventionId && row.isFree)
+  const validOnDate = (row: typeof eligible[number]) =>
+    (!row.startDate || row.startDate <= today) &&
+    (!row.endDate || row.endDate >= today)
+  const activeFreeConvention = eligible.find((row) => row.isFree && validOnDate(row))
+  const selectedConvention = item.conventionId
+    ? eligible.find((row) => row.conventionId === item.conventionId)
     : activeFreeConvention
 
-  if (item.conventionId && !eligible.some((row) => row.conventionId === item.conventionId)) {
-    throw new Error('El convenio indicado no está activo para esta persona.')
+  if (item.conventionId && (!selectedConvention || !validOnDate(selectedConvention))) {
+    throw new Error('El convenio indicado no está vigente para esta persona.')
   }
 
-  const [personConvention] = selectedFreeConvention
-    ? await db.select().from(conventions).where(eq(conventions.id, selectedFreeConvention.conventionId))
-    : []
+  const exempt = !!selectedConvention && selectedConvention.isFree && validOnDate(selectedConvention)
 
-  const conventionIsInDate = !!personConvention &&
-    (!personConvention.startDate || personConvention.startDate <= today) &&
-    (!personConvention.endDate || personConvention.endDate >= today)
-  const exempt = !!selectedFreeConvention && conventionIsInDate
+  const dayStart = new Date(today + 'T00:00:00-03:00')
+  const dayEnd = new Date(today + 'T23:59:59.999-03:00')
+  const [alreadyEntered] = await db.select({ id: entries.id }).from(entries).where(and(
+    eq(entries.personId, item.personId),
+    eq(entries.entryType, 'campo_deportes'),
+    gte(entries.occurredAt, dayStart),
+    lte(entries.occurredAt, dayEnd),
+  )).limit(1)
+  if (alreadyEntered) throw new Error('Esta persona ya tiene registrado un ingreso al campo para el día de hoy.')
 
   const age = ageYearsFromBirthDate(person.birthDate)
   const category = item.isJubilado ? 'jubilado' : age != null && age <= 12 ? 'menor' : 'mayor'
@@ -233,7 +241,7 @@ async function resolveFieldEntryCharge(item: {
 
   return {
     personId: item.personId,
-    conventionId: exempt ? selectedFreeConvention!.conventionId : item.conventionId,
+    conventionId: selectedConvention?.conventionId ?? item.conventionId,
     amount,
     category: exempt ? 'convenio_exento' : category,
     exemptionReason: exempt ? 'convenio_is_free' : null,
