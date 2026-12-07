@@ -26,7 +26,7 @@ import {
 import { upsertMember } from '@/server/members.functions'
 import { formatARS, formatDateAR, formatDateTimeAR, todayISO } from '@/lib/format'
 import { listPlans, listAllPrices } from '@/server/plans.functions'
-import { createSale } from '@/server/sales.functions'
+import { createSale, previewFieldEntryCharge } from '@/server/sales.functions'
 import { processSaleEmailDeliveries } from '@/server/sale-email.functions'
 import { QrCode } from '@/components/QrCode'
 import { computePermitDates, dayAfterISO } from '@/lib/permit'
@@ -157,31 +157,35 @@ function VentaRapida() {
     return generic?.amount ?? 0
   }
 
-  function addFieldEntryToCart(person: PersonData) {
+  async function addFieldEntryToCart(person: PersonData) {
     if (person.conditionType !== 'no_socio' && person.conditionType !== 'convenio') return
-    const convention = conventions.find((item) => item.id === person.conventionId)
-    const isExempt = !!convention?.isFree
-    const age = ageYears(person.birthDate)
-    const isReduced = !!person.isJubilado || (age != null && age <= 12)
-    const amount = isExempt ? 0 : isReduced ? 2500 : 5000
-
     if (fieldEntryCart.some((item) => item.personId === person.personId)) {
       alert('El ingreso al campo de esta persona ya está en el carrito.')
       return
     }
-    setFieldEntryCart((current) => [...current, {
-      tempId: crypto.randomUUID(),
-      personId: person.personId,
-      fullName: person.fullName,
-      dni: person.dni,
-      conventionId: person.conventionId,
-      conventionName: person.conventionName,
-      isJubilado: !!person.isJubilado,
-      amount,
-      category: isExempt ? 'convenio_exento' : person.isJubilado ? 'jubilado' : isReduced ? 'menor' : 'mayor',
-      isExempt,
-    }])
-    setStep({ name: 'elegir_tipo' })
+    try {
+      const charge = await previewFieldEntryCharge({ data: {
+        personId: person.personId,
+        isJubilado: !!person.isJubilado,
+        conventionId: person.conventionId,
+      } })
+      const convention = conventions.find((item) => item.id === charge.conventionId)
+      setFieldEntryCart((current) => [...current, {
+        tempId: crypto.randomUUID(),
+        personId: person.personId,
+        fullName: person.fullName,
+        dni: person.dni,
+        conventionId: charge.conventionId,
+        conventionName: convention?.name ?? person.conventionName,
+        isJubilado: !!person.isJubilado,
+        amount: charge.amount,
+        category: charge.category,
+        isExempt: charge.amount === 0,
+      }])
+      setStep({ name: 'elegir_tipo' })
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'No se pudo calcular el ingreso al campo.')
+    }
   }
 
   function addToCart(
