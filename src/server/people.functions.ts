@@ -7,6 +7,7 @@ import {
   members,
   conventionBeneficiaries,
   conventions,
+  auditLogs,
 } from '../../db/schema'
 import { requireUser } from './auth.server'
 
@@ -568,3 +569,36 @@ export const createConventionBeneficiary = createServerFn({
       beneficiary,
     }
   })
+
+// ============================================================
+// ACTUALIZAR TELÉFONO DESDE LA CONFIRMACIÓN DE VENTA
+// ============================================================
+
+export const updatePersonPhone = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({
+    personId: z.number().int().positive(),
+    phone: z.string().trim().min(6, 'Ingresá un teléfono válido.').max(30),
+  }))
+  .handler(async ({ data }) => {
+    const user = await requireUser(['admin', 'operador'])
+    const phone = data.phone.trim()
+
+    const [updated] = await db
+      .update(people)
+      .set({ phone, updatedAt: new Date() })
+      .where(eq(people.id, data.personId))
+      .returning({ id: people.id, phone: people.phone })
+
+    if (!updated) throw new Error('No se encontró la persona para actualizar el teléfono.')
+
+    await db.insert(auditLogs).values({
+      userId: user.userId,
+      action: 'actualizar_telefono',
+      entityType: 'person',
+      entityId: String(updated.id),
+      details: { field: 'phone', updatedFromSaleConfirmation: true },
+    })
+
+    return updated
+  })
+
