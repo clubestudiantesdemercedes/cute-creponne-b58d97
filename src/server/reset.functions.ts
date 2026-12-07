@@ -22,6 +22,9 @@ export const resetTestEnvironment = createServerFn({ method: 'POST' }).handler(a
     // Permisos generados por las ventas
     await tx.execute(sql`DELETE FROM permits`)
 
+    // Cargos de ingreso al campo (las entradas ya se borraron arriba).
+    await tx.execute(sql`DELETE FROM field_entry_charges`)
+
     // Detalle de ventas
     await tx.execute(sql`DELETE FROM sale_items`)
 
