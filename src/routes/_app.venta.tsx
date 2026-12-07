@@ -165,24 +165,22 @@ function VentaRapida() {
     const isReduced = !!person.isJubilado || (age != null && age <= 12)
     const amount = isExempt ? 0 : isReduced ? 2500 : 5000
 
-    setFieldEntryCart((current) => {
-      if (current.some((item) => item.personId === person.personId)) {
-        alert('El ingreso al campo de esta persona ya está en el carrito.')
-        return current
-      }
-      return [...current, {
-        tempId: crypto.randomUUID(),
-        personId: person.personId,
-        fullName: person.fullName,
-        dni: person.dni,
-        conventionId: person.conventionId,
-        conventionName: person.conventionName,
-        isJubilado: !!person.isJubilado,
-        amount,
-        category: isExempt ? 'convenio_exento' : person.isJubilado ? 'jubilado' : isReduced ? 'menor' : 'mayor',
-        isExempt,
-      }]
-    })
+    if (fieldEntryCart.some((item) => item.personId === person.personId)) {
+      alert('El ingreso al campo de esta persona ya está en el carrito.')
+      return
+    }
+    setFieldEntryCart((current) => [...current, {
+      tempId: crypto.randomUUID(),
+      personId: person.personId,
+      fullName: person.fullName,
+      dni: person.dni,
+      conventionId: person.conventionId,
+      conventionName: person.conventionName,
+      isJubilado: !!person.isJubilado,
+      amount,
+      category: isExempt ? 'convenio_exento' : person.isJubilado ? 'jubilado' : isReduced ? 'menor' : 'mayor',
+      isExempt,
+    }])
     setStep({ name: 'elegir_tipo' })
   }
 
@@ -1878,7 +1876,7 @@ function ageYears(birthDate: string | null | undefined): number | null {
   )
   if (Number.isNaN(birth.getTime())) return null
 
-  const today = new Date()
+  const today = new Date(todayISO() + 'T00:00:00')
   let age = today.getFullYear() - birth.getFullYear()
   const m = today.getMonth() - birth.getMonth()
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
