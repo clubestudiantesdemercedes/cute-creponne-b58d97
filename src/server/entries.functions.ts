@@ -71,6 +71,10 @@ export const registerEntry = createServerFn({
       throw new Error('El perfil Guardavidas solo puede registrar ingresos a pileta.')
     }
 
+    if (data.entryType === 'campo_deportes') {
+      throw new Error('El ingreso al campo debe registrarse desde Ventas → No socio para controlar el cobro, el recibo y las exenciones por convenio.')
+    }
+
     if (
       ![
         'admin',
