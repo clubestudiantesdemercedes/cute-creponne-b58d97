@@ -22,6 +22,7 @@ import {
   createConventionBeneficiary,
   getPersonConvention,
   updatePersonPhone,
+  updatePersonContactDetails,
 } from '@/server/people.functions'
 
 import { upsertMember } from '@/server/members.functions'
@@ -61,6 +62,7 @@ type PersonData = {
   conditionType: ConditionType
   conventionId: number | null
   conventionName?: string
+  memberNumber?: string
   isJubilado?: boolean
 }
 
@@ -665,6 +667,7 @@ function BuscarSocio({
       address: row.person.address ?? '',
       conditionType,
       conventionId: null,
+      memberNumber: row.member.memberNumber,
       isJubilado: false,
     }
   }
@@ -906,24 +909,21 @@ function BuscarSocio({
 
         <h2 className="font-bold text-lg mb-3">Confirmar socio</h2>
 
-        <div className="bg-slate-50 rounded-lg p-4">
-          <p className="font-semibold text-lg">
-            {selected.person.firstName} {selected.person.lastName}
-          </p>
-          <p className="text-sm text-slate-600 mt-1">
-            Socio N° {selected.member.memberNumber} — DNI{' '}
-            {selected.person.dni}
-          </p>
-          <p
-            className={`mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold ${
-              active
-                ? 'bg-emerald-100 text-emerald-700'
-                : 'bg-red-100 text-red-700'
-            }`}
-          >
+        <div className="bg-slate-50 rounded-lg p-4 space-y-2">
+          <h3 className="font-semibold text-sm text-slate-700">Datos de identidad · Solo lectura</h3>
+          <p className="font-semibold text-lg">{selected.person.lastName}, {selected.person.firstName}</p>
+          <p className="text-sm text-slate-600">Socio N° {selected.member.memberNumber} — DNI {selected.person.dni}</p>
+          <p className="text-sm text-slate-600">Fecha de nacimiento: {selected.person.birthDate ? formatDateAR(selected.person.birthDate) : 'No registrada'}</p>
+          <p className={`mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold ${active ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'}`}>
             {active ? 'SOCIO ACTIVO' : 'SOCIO INACTIVO'}
           </p>
+          <p className="text-xs text-slate-500">Documento, número de socio, nombre, apellido y fecha de nacimiento solo pueden corregirse en Administración.</p>
         </div>
+        <DatosContactoEditor
+          key={selected.person.id}
+          person={personFromMember(selected)}
+          onSaved={(contact) => setSelected((current) => current ? ({ ...current, person: { ...current.person, ...contact } }) : current)}
+        />
 
         {!active && (
           <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
@@ -1436,8 +1436,71 @@ function BuscarNoSocio({
    VERIFICAR DATOS Y CONVENIO
    ============================================================ */
 
-function VerificarPersona({
+function DatosContactoEditor({
   person,
+  onSaved,
+}: {
+  person: PersonData
+  onSaved: (contact: { phone: string; address: string; email: string }) => void
+}) {
+  const [phone, setPhone] = useState(person.phone)
+  const [address, setAddress] = useState(person.address)
+  const [email, setEmail] = useState(person.email)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setSaving(true)
+    setMessage(null)
+    setError(null)
+    try {
+      const updated = await updatePersonContactDetails({
+        data: { personId: person.personId, phone, address, email },
+      })
+      const contact = { phone: updated.phone ?? '', address: updated.address ?? '', email: updated.email ?? '' }
+      setPhone(contact.phone)
+      setAddress(contact.address)
+      setEmail(contact.email)
+      onSaved(contact)
+      setMessage('Datos de contacto guardados correctamente.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudieron guardar los datos.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-4 rounded-xl border border-blue-200 bg-blue-50/50 p-4 space-y-3">
+      <div>
+        <h3 className="font-semibold text-sm text-slate-800">Datos de contacto</h3>
+        <p className="text-xs text-slate-500 mt-1">Se pueden corregir desde Ventas y se actualizan en la ficha de la persona.</p>
+      </div>
+      <label className="block text-sm">
+        <span className="text-slate-600">Teléfono</span>
+        <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Teléfono con característica" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+      </label>
+      <label className="block text-sm">
+        <span className="text-slate-600">Domicilio / dirección</span>
+        <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Dirección" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+      </label>
+      <label className="block text-sm">
+        <span className="text-slate-600">Correo electrónico</span>
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="correo@ejemplo.com" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+      </label>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {message && <p className="text-sm text-emerald-700">{message}</p>}
+      <button type="submit" disabled={saving} className="w-full rounded-lg bg-blue-900 px-4 py-3 font-semibold text-white disabled:opacity-50">
+        {saving ? 'Guardando…' : 'Guardar datos de contacto'}
+      </button>
+    </form>
+  )
+}
+
+function VerificarPersona({
+  person: initialPerson,
   onBack,
   onContinue,
   onNoConvenio,
@@ -1447,204 +1510,40 @@ function VerificarPersona({
   onContinue: (person: PersonData) => void
   onNoConvenio: (person: PersonData) => void
 }) {
-  const [saving, setSaving] = useState(false)
-
-  const [error, setError] =
-    useState<string | null>(null)
-
-  const [showForm, setShowForm] = useState(false)
-
-  async function saveAndContinue(
-    data: PersonFormData,
-  ) {
-    setSaving(true)
-    setError(null)
-
-    try {
-      const result =
-        await createOrUpdatePerson({
-          data: {
-            ...data,
-            id: person.personId,
-          },
-        })
-
-      const updated: PersonData = {
-        personId: result.person.id,
-        fullName: `${result.person.firstName} ${result.person.lastName}`,
-        dni: result.person.dni,
-        firstName: result.person.firstName,
-        lastName: result.person.lastName,
-        birthDate:
-          result.person.birthDate ?? '',
-        phone: result.person.phone ?? '',
-        email: result.person.email ?? '',
-        address:
-          result.person.address ?? '',
-        conditionType: 'no_socio',
-        conventionId: null,
-      }
-
-      setShowForm(false)
-
-      onContinue(updated)
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : 'No se pudieron guardar los datos.',
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  const hasMissingData =
-    !person.phone ||
-    !person.email ||
-    !person.address
-
-  if (showForm) {
-    return (
-      <Card>
-        <BackLink
-          onBack={() => setShowForm(false)}
-        />
-
-        <h2 className="font-bold text-lg mb-1">
-          Completar datos de la persona
-        </h2>
-
-        <p className="text-sm text-slate-500 mb-4">
-          Verificá y completá los datos antes de
-          continuar con la venta.
-        </p>
-
-        {error && (
-          <div className="mb-3 bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-sm">
-            {error}
-          </div>
-        )}
-
-        <PersonForm
-          initial={{
-            dni: person.dni,
-            firstName: person.firstName,
-            lastName: person.lastName,
-            birthDate: person.birthDate,
-            phone: person.phone,
-            email: person.email,
-            address: person.address,
-          }}
-          submitLabel={
-            saving
-              ? 'Guardando...'
-              : 'Guardar y continuar'
-          }
-          onSubmit={saveAndContinue}
-        />
-      </Card>
-    )
-  }
+  const [person, setPerson] = useState(initialPerson)
+  const hasMissingData = !person.phone || !person.email || !person.address
+  const updateContact = (contact: { phone: string; address: string; email: string }) =>
+    setPerson((current) => ({ ...current, ...contact }))
 
   return (
     <Card>
       <BackLink onBack={onBack} />
-
-      <h2 className="font-bold text-lg mb-1">
-        Verificar datos
-      </h2>
-
-      <p className="text-sm text-slate-500 mb-4">
-        Verificá los datos de la persona antes de
-        continuar con la venta.
-      </p>
-
+      <h2 className="font-bold text-lg mb-1">Verificar datos de la persona</h2>
+      <p className="text-sm text-slate-500 mb-4">Revisá la información antes de continuar con la venta.</p>
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2">
-        <p className="font-bold text-lg">
-          {person.lastName},{' '}
-          {person.firstName}
-        </p>
-
-        <p className="text-sm">
-          <strong>DNI:</strong> {person.dni}
-        </p>
-
-        <p className="text-sm">
-          <strong>Teléfono:</strong>{' '}
-          {person.phone || (
-            <span className="text-amber-600">
-              No registrado
-            </span>
-          )}
-        </p>
-
-        <p className="text-sm">
-          <strong>Email:</strong>{' '}
-          {person.email || (
-            <span className="text-amber-600">
-              No registrado
-            </span>
-          )}
-        </p>
-
-        <p className="text-sm">
-          <strong>Domicilio:</strong>{' '}
-          {person.address || (
-            <span className="text-amber-600">
-              No registrado
-            </span>
-          )}
-        </p>
+        <h3 className="font-semibold text-sm text-slate-700">Datos de identidad · Solo lectura</h3>
+        <p className="font-bold text-lg">{person.lastName}, {person.firstName}</p>
+        <p className="text-sm"><strong>DNI / documento:</strong> {person.dni}</p>
+        <p className="text-sm"><strong>Número de socio:</strong> No corresponde (no socio)</p>
+        <p className="text-sm"><strong>Fecha de nacimiento:</strong> {person.birthDate ? formatDateAR(person.birthDate) : 'No registrada'}</p>
+        <p className="text-xs text-slate-500 pt-1">Documento, nombre, apellido y fecha de nacimiento no se pueden modificar desde Ventas. Para corregirlos, contactá a Administración.</p>
       </div>
-
+      <DatosContactoEditor key={person.personId} person={person} onSaved={updateContact} />
       {hasMissingData && (
-        <div className="mt-3 bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
-          Algunos datos están incompletos. Es
-          recomendable completarlos para que la persona
-          pueda recibir el permiso por WhatsApp.
+        <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Hay datos de contacto pendientes. Podés completarlos ahora o continuar y actualizarlos más adelante.
         </div>
       )}
-
-      <button
-        onClick={() => setShowForm(true)}
-        className="mt-4 w-full border border-blue-800 text-blue-800 font-semibold py-3 rounded-lg"
-      >
-        Verificar / completar datos
-      </button>
-
       <div className="mt-5">
-        <p className="font-bold text-base mb-3">
-          ¿Esta persona pertenece a un convenio?
-        </p>
-
+        <p className="font-bold text-base mb-3">¿Esta persona pertenece a un convenio?</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            onClick={() =>
-              onNoConvenio(person)
-            }
-            className="bg-blue-800 hover:bg-blue-900 text-white font-semibold py-3 rounded-lg"
-          >
-            No, venta común
-          </button>
-
-          <button
-            onClick={() =>
-              onContinue(person)
-            }
-            className="bg-violet-700 hover:bg-violet-800 text-white font-semibold py-3 rounded-lg"
-          >
-            Sí, pertenece a un convenio
-          </button>
+          <button onClick={() => onNoConvenio(person)} className="bg-blue-800 hover:bg-blue-900 text-white font-semibold py-3 rounded-lg">No, venta común</button>
+          <button onClick={() => onContinue(person)} className="bg-violet-700 hover:bg-violet-800 text-white font-semibold py-3 rounded-lg">Sí, pertenece a un convenio</button>
         </div>
       </div>
     </Card>
   )
 }
-
-/* ============================================================
-   CONVENIOS
-   ============================================================ */
 
 function ElegirConvenio({
   conventions,
