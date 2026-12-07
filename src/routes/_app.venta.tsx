@@ -259,7 +259,7 @@ function VentaRapida() {
           onNoSocio={() =>
             setStep({ name: 'buscar_no_socio' })
           }
-          hasCart={cart.length > 0}
+          hasCart={cart.length > 0 || fieldEntryCart.length > 0}
           onVerCarrito={() =>
             setStep({ name: 'carrito' })
           }
@@ -1777,7 +1777,7 @@ function ElegirPlan({
         {persona.dni}
       </p>
 
-      {persona.conditionType !== 'convenio' && (
+      {persona.conditionType !== 'socio' && persona.conditionType !== 'deportista' && (
         <label className="flex items-center gap-2 mb-4 text-sm bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 cursor-pointer">
           <input
             type="checkbox"
