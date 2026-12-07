@@ -92,3 +92,29 @@ export function daysUntil(dateISO: string): number {
     (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
   )
 }
+
+/** Fecha de negocio en Argentina para timestamps almacenados como UTC/naive. */
+export function dateISOArgentina(value: unknown): string {
+  if (value == null || value === '') return ''
+  let date: Date
+  if (value instanceof Date) {
+    date = value
+  } else {
+    const raw = String(value).trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+    const normalized = raw.replace(' ', 'T')
+    const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized)
+    date = new Date(hasTimezone ? normalized : normalized + 'Z')
+  }
+  if (Number.isNaN(date.getTime())) return ''
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Argentina/Buenos_Aires',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const year = parts.find((part) => part.type === 'year')?.value
+  const month = parts.find((part) => part.type === 'month')?.value
+  const day = parts.find((part) => part.type === 'day')?.value
+  return year && month && day ? `${year}-${month}-${day}` : ''
+}
