@@ -159,16 +159,23 @@ export const exportEntriesCsv = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     await requireUser()
     const rows = await db
-      .select({ entry: entries, person: people })
+      .select({
+        entry: entries,
+        person: people,
+        fieldCharge: fieldEntryCharges,
+        convention: conventions,
+      })
       .from(entries)
       .innerJoin(people, eq(entries.personId, people.id))
+      .leftJoin(fieldEntryCharges, eq(entries.fieldEntryChargeId, fieldEntryCharges.id))
+      .leftJoin(conventions, eq(fieldEntryCharges.conventionId, conventions.id))
 
     const filtered = rows.filter((r) =>
       inDateRange(toDateISO(r.entry.occurredAt), data.dateFrom, data.dateTo),
     )
 
     return toCsv(
-      ['fecha_hora', 'dni', 'nombre', 'apellido', 'tipo', 'metodo'],
+      ['fecha_hora', 'dni', 'nombre', 'apellido', 'tipo', 'metodo', 'importe_ingreso_campo', 'categoria_ingreso', 'convenio', 'motivo_exencion'],
       filtered.map((r) => [
         toISOString(r.entry.occurredAt),
         r.person.dni,
@@ -176,6 +183,10 @@ export const exportEntriesCsv = createServerFn({ method: 'GET' })
         r.person.lastName,
         r.entry.entryType,
         r.entry.method,
+        r.fieldCharge?.amount ?? '',
+        r.fieldCharge?.category ?? '',
+        r.convention?.name ?? '',
+        r.fieldCharge?.exemptionReason ?? '',
       ]),
     )
   })
