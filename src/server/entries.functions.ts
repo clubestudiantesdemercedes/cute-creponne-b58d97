@@ -22,7 +22,7 @@ import {
 } from '../../db/schema'
 import { requireUser } from './auth.server'
 import { computeLiveStatus } from '@/lib/permit-status'
-import { todayISO } from '@/lib/format'
+import { todayISO, dateISOArgentina } from '@/lib/format'
 
 // ============================================================
 // TIPOS
@@ -164,10 +164,8 @@ export const registerEntry = createServerFn({
 
       const last = await lastEntryFor(person.id, 'campo_deportes')
       if (last && !data.force) {
-        const lastDay = last.occurredAt instanceof Date
-          ? last.occurredAt.toISOString().slice(0, 10)
-          : String(last.occurredAt).slice(0, 10)
-        const todayDay = new Date().toISOString().slice(0, 10)
+        const lastDay = dateISOArgentina(last.occurredAt)
+        const todayDay = todayISO()
         if (lastDay === todayDay) {
           const minutesAgo = Math.round((Date.now() - new Date(last.occurredAt).getTime()) / 60000)
           return {
@@ -305,10 +303,8 @@ export const registerEntry = createServerFn({
 
     const last = await lastEntryFor(permitRow.person.id, 'pileta')
     if (last && !data.force) {
-      const lastDay = last.occurredAt instanceof Date
-        ? last.occurredAt.toISOString().slice(0, 10)
-        : String(last.occurredAt).slice(0, 10)
-      const todayDay = new Date().toISOString().slice(0, 10)
+      const lastDay = dateISOArgentina(last.occurredAt)
+      const todayDay = todayISO()
       if (lastDay === todayDay) {
         const minutesAgo = Math.round((Date.now() - new Date(last.occurredAt).getTime()) / 60000)
         return {
@@ -399,10 +395,7 @@ export const listEntries = createServerFn({
       .limit(500)
 
     const filtered = rows.filter((r) => {
-      const day =
-        r.entry.occurredAt instanceof Date
-          ? r.entry.occurredAt.toISOString().slice(0, 10)
-          : String(r.entry.occurredAt).slice(0, 10)
+      const day = dateISOArgentina(r.entry.occurredAt)
       if (data.dateFrom && day < data.dateFrom) return false
       if (data.dateTo && day > data.dateTo) return false
       return true
