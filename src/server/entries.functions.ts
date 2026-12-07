@@ -5,6 +5,8 @@ import {
   and,
   gte,
   lte,
+  isNull,
+  ne,
 } from 'drizzle-orm'
 import { z } from 'zod'
 import {
@@ -14,6 +16,7 @@ import {
   entries,
   fieldEntryCharges,
   conventions,
+  sales,
   auditLogs,
 } from '../../db/schema'
 import { requireUser } from './auth.server'
@@ -442,4 +445,93 @@ export const listEntries = createServerFn({
           }
         : null,
     }))
+  })
+
+// ============================================================
+// INGRESOS AL CAMPO PENDIENTES DE CHECK-IN
+// ============================================================
+
+export const listPendingFieldEntryCharges = createServerFn({ method: 'GET' })
+  .handler(async () => {
+    const { db } = await import('./db.server')
+    await requireUser(['admin', 'operador'])
+    const rows = await db
+      .select({
+        charge: fieldEntryCharges,
+        sale: sales,
+        person: people,
+        convention: conventions,
+      })
+      .from(fieldEntryCharges)
+      .innerJoin(sales, eq(fieldEntryCharges.saleId, sales.id))
+      .innerJoin(people, eq(fieldEntryCharges.personId, people.id))
+      .leftJoin(conventions, eq(fieldEntryCharges.conventionId, conventions.id))
+      .leftJoin(entries, eq(entries.fieldEntryChargeId, fieldEntryCharges.id))
+      .where(and(isNull(entries.id), ne(sales.status, 'anulada')))
+      .orderBy(desc(fieldEntryCharges.createdAt))
+      .limit(200)
+
+    return rows.map((row) => ({
+      charge: row.charge,
+      sale: { id: row.sale.id, saleNumber: row.sale.saleNumber, status: row.sale.status, paymentMethod: row.sale.paymentMethod },
+      person: { id: row.person.id, firstName: row.person.firstName, lastName: row.person.lastName, dni: row.person.dni, status: row.person.status },
+      convention: row.convention ? { id: row.convention.id, name: row.convention.name } : null,
+    }))
+  })
+
+// ============================================================
+// CONFIRMAR INGRESO FÍSICO AL CAMPO
+// ============================================================
+
+export const registerFieldEntryCheckIn = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({ chargeId: z.number().int().positive() }))
+  .handler(async ({ data }) => {
+    const { db } = await import('./db.server')
+    const user = await requireUser(['admin', 'operador'])
+    const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }))
+    const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+
+    try {
+      return await db.transaction(async (tx) => {
+        const [row] = await tx
+          .select({ charge: fieldEntryCharges, sale: sales, person: people })
+          .from(fieldEntryCharges)
+          .innerJoin(sales, eq(fieldEntryCharges.saleId, sales.id))
+          .innerJoin(people, eq(fieldEntryCharges.personId, people.id))
+          .where(eq(fieldEntryCharges.id, data.chargeId))
+        if (!row || row.sale.status === 'anulada') throw new Error('El cobro no existe o la venta fue anulada.')
+        if (row.person.status !== 'activo') throw new Error('La persona está inactiva y no puede ingresar.')
+        const [alreadyUsed] = await tx.select({ id: entries.id }).from(entries).where(eq(entries.fieldEntryChargeId, data.chargeId)).limit(1)
+        if (alreadyUsed) throw new Error('Este ingreso ya fue confirmado anteriormente.')
+        const [alreadyEnteredToday] = await tx.select({ id: entries.id }).from(entries).where(and(
+          eq(entries.personId, row.person.id),
+          eq(entries.entryType, 'campo_deportes'),
+          gte(entries.occurredAt, dayStart),
+          lte(entries.occurredAt, dayEnd),
+        )).limit(1)
+        if (alreadyEnteredToday) throw new Error('Esta persona ya tiene registrado un ingreso al campo hoy.')
+        const [entry] = await tx.insert(entries).values({
+          personId: row.person.id,
+          permitId: null,
+          fieldEntryChargeId: row.charge.id,
+          checkedInByUserId: user.userId,
+          method: 'manual',
+          entryType: 'campo_deportes',
+        }).returning()
+        await tx.insert(auditLogs).values({
+          userId: user.userId,
+          action: 'registrar_ingreso',
+          entityType: 'entry',
+          entityId: String(entry.id),
+          details: { personId: row.person.id, fieldEntryChargeId: row.charge.id, saleId: row.sale.id, entryType: 'campo_deportes', method: 'manual' },
+        })
+        return { ok: true as const, entry }
+      })
+    } catch (error) {
+      if (error instanceof Error && /unique|duplicate/i.test(error.message)) {
+        throw new Error('Este cobro ya fue utilizado para registrar un ingreso.')
+      }
+      throw error
+    }
   })
