@@ -8,6 +8,7 @@ import {
   date,
   jsonb,
   uniqueIndex,
+  index,
 } from 'drizzle-orm/pg-core'
 
 // ---------- USERS & AUTH ----------
@@ -187,6 +188,8 @@ export const fieldEntryCharges = pgTable('field_entry_charges', {
   exemptionReason: text('exemption_reason'), // convenio_is_free
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (t) => [
+  index('field_entry_charges_sale_id_idx').on(t.saleId),
+  index('field_entry_charges_person_id_idx').on(t.personId),
   uniqueIndex('field_entry_charge_sale_person_idx').on(t.saleId, t.personId),
 ])
 
