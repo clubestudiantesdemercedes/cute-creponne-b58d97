@@ -396,6 +396,8 @@ export const seedDemoData = createServerFn({ method: 'POST' }).handler(async () 
         conditionType: spec.conditionType,
         conventionId: spec.conventionId,
         planId: spec.plan.id,
+        originalUnitPrice: unitPrice,
+        familyDiscountPercent: 0,
         unitPrice,
       })
       .returning()
