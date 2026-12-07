@@ -2498,6 +2498,14 @@ function VentaConfirmada({
                   DNI {item.person.dni} —{' '}
                   {item.plan.name}
                 </p>
+                <p className="text-sm font-semibold text-slate-800">
+                  Importe: {formatARS(item.unitPrice)}
+                </p>
+                {item.familyDiscountPercent > 0 && (
+                  <p className="text-xs text-emerald-700">
+                    Precio original: {formatARS(item.originalUnitPrice)} · Descuento familiar: {item.familyDiscountPercent}%
+                  </p>
+                )}
 
                 <p className="font-semibold text-emerald-700">
                   PERMISO VÁLIDO
