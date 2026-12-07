@@ -12,6 +12,8 @@ import {
   people,
   plans,
   entries,
+  fieldEntryCharges,
+  conventions,
   auditLogs,
 } from '../../db/schema'
 import { requireUser } from './auth.server'
@@ -379,11 +381,15 @@ export const listEntries = createServerFn({
         person: people,
         permit: permits,
         plan: plans,
+        fieldCharge: fieldEntryCharges,
+        convention: conventions,
       })
       .from(entries)
       .innerJoin(people, eq(entries.personId, people.id))
       .leftJoin(permits, eq(entries.permitId, permits.id))
       .leftJoin(plans, eq(permits.planId, plans.id))
+      .leftJoin(fieldEntryCharges, eq(entries.fieldEntryChargeId, fieldEntryCharges.id))
+      .leftJoin(conventions, eq(fieldEntryCharges.conventionId, conventions.id))
       .orderBy(desc(entries.occurredAt))
       .limit(500)
 
@@ -425,6 +431,14 @@ export const listEntries = createServerFn({
         ? {
             id: r.plan.id,
             name: r.plan.name,
+          }
+        : null,
+      fieldEntryCharge: r.fieldCharge
+        ? {
+            amount: r.fieldCharge.amount,
+            category: r.fieldCharge.category,
+            exemptionReason: r.fieldCharge.exemptionReason,
+            conventionName: r.convention?.name ?? null,
           }
         : null,
     }))
