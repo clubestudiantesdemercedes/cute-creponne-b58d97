@@ -87,7 +87,7 @@ function ageYearsFromBirthDate(
     typeof birthDate === 'string' ? birthDate : birthDate.toISOString()
   const birth = new Date(raw.includes('T') ? raw : raw + 'T00:00:00')
   if (Number.isNaN(birth.getTime())) return null
-  const today = new Date()
+  const today = new Date(todayISO() + 'T00:00:00')
   let age = today.getFullYear() - birth.getFullYear()
   const m = today.getMonth() - birth.getMonth()
   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) age -= 1
@@ -574,6 +574,17 @@ export const getSaleDetail = createServerFn({ method: 'GET' })
       )
       .where(eq(saleItems.saleId, sale.id))
 
+    const fieldChargeRows = await db
+      .select({
+        charge: fieldEntryCharges,
+        person: people,
+        convention: conventions,
+      })
+      .from(fieldEntryCharges)
+      .innerJoin(people, eq(fieldEntryCharges.personId, people.id))
+      .leftJoin(conventions, eq(fieldEntryCharges.conventionId, conventions.id))
+      .where(eq(fieldEntryCharges.saleId, sale.id))
+
     const paymentRows = await db.select().from(payments).where(eq(payments.saleId, sale.id))
     const emailDeliveries = await db.select().from(saleEmailDeliveries).where(eq(saleEmailDeliveries.saleId, sale.id)).orderBy(saleEmailDeliveries.id)
     const [creator] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, sale.createdByUserId))
@@ -584,6 +595,7 @@ export const getSaleDetail = createServerFn({ method: 'GET' })
     return {
       sale,
       items,
+      fieldEntryCharges: fieldChargeRows,
       payments: paymentRows,
       emailDeliveries,
       createdByName: creator?.fullName ?? 'Usuario',
@@ -641,6 +653,10 @@ export const voidSale = createServerFn({ method: 'POST' })
       if (itemIds.length) {
         await tx.update(permits).set({ status: 'anulado' }).where(inArray(permits.saleItemId, itemIds))
       }
+      const fieldChargeRows = await tx
+        .select({ id: fieldEntryCharges.id, amount: fieldEntryCharges.amount })
+        .from(fieldEntryCharges)
+        .where(eq(fieldEntryCharges.saleId, sale.id))
 
       // Los ingresos ya registrados se conservan como hechos históricos.
       await tx.insert(auditLogs).values({
@@ -655,6 +671,8 @@ export const voidSale = createServerFn({ method: 'POST' })
           reason: data.reason,
           notes: data.notes?.trim() || null,
           permitsVoided: itemIds.length,
+          fieldEntries: fieldChargeRows.length,
+          fieldEntryCharges: fieldChargeRows.reduce((sum, row) => sum + row.amount, 0),
         },
       })
     })
