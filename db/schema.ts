@@ -186,7 +186,9 @@ export const fieldEntryCharges = pgTable('field_entry_charges', {
   category: text('category').notNull(), // mayor | menor | jubilado | convenio_exento
   exemptionReason: text('exemption_reason'), // convenio_is_free
   createdAt: timestamp('created_at').defaultNow().notNull(),
-})
+}, (t) => [
+  uniqueIndex('field_entry_charge_sale_person_idx').on(t.saleId, t.personId),
+])
 
 export const saleEmailDeliveries = pgTable(
   'sale_email_deliveries',
@@ -264,7 +266,9 @@ export const entries = pgTable('entries', {
   entryType: text('entry_type').notNull().default('campo_deportes'),
 
   occurredAt: timestamp('occurred_at').defaultNow().notNull(),
-})
+}, (t) => [
+  uniqueIndex('entries_field_entry_charge_idx').on(t.fieldEntryChargeId),
+])
 
 // ---------- CASH CLOSURES ----------
 
