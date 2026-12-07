@@ -28,6 +28,9 @@ export const resetTestEnvironment = createServerFn({ method: 'POST' }).handler(a
     // Detalle de ventas
     await tx.execute(sql`DELETE FROM sale_items`)
 
+    // Correos vinculados a las ventas.
+    await tx.execute(sql`DELETE FROM sale_email_deliveries`)
+
     // Pagos
     await tx.execute(sql`DELETE FROM payments`)
 
