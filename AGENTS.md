@@ -95,6 +95,10 @@ Netlify Identity's own docs state it does not work on `localhost`/`netlify dev`,
 ### Sale void / auditoría de anulación
 `voidSale` requires a classified `reason` (`error_importe` | `error_periodo` | `error_persona` | `venta_duplicada` | `error_categoria_convenio` | `otro`) and optional notes (required when reason is `otro`). It sets `voidReason`, `voidNotes`, `voidedAt`, `voidedByUserId` on `sales`, voids related payments and permits, writes an `audit_logs` row, and blocks void when the day's cash is already closed. Only the sale creator or an admin may void.
 
+### Field entry charges
+
+Access to the sports field for non-members is recorded as a dedicated `field_entry_charges` row attached to a sale, not as a pool plan or sale item. The corresponding `entries` row links back through `field_entry_charge_id`. Paid entries require the normal manual receipt number; zero-value convention exemptions are recorded with their convention and reason. The field-entry flow must not generate a pool permit or QR. The former direct `registerEntry(campo_deportes)` route is blocked so operators must use Ventas → No socio. Sale voiding preserves already-recorded entry history while reversing the sale/payment in the normal way.
+
 ### Price resolution
 `resolvePrice(planId, conditionType, conventionId)` first looks for a convention-specific price row (`prices.conventionId` set), and falls back to the generic price for that `conditionType`. No prices are hardcoded in the frontend; the venta rápida screen fetches prices for display, but the authoritative price is always recalculated server-side inside `createSale`.
 
