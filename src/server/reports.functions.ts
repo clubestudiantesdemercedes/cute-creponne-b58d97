@@ -6,6 +6,7 @@ import {
   members,
   sales,
   saleItems,
+  fieldEntryCharges,
   payments,
   entries,
   permits,
@@ -85,7 +86,7 @@ export const exportSalesCsv = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     await requireUser()
 
-    const rows = await db
+    const planRows = await db
       .select({
         sale: sales,
         item: saleItems,
@@ -97,40 +98,39 @@ export const exportSalesCsv = createServerFn({ method: 'GET' })
       .innerJoin(people, eq(saleItems.personId, people.id))
       .innerJoin(plans, eq(saleItems.planId, plans.id))
 
-    const filtered = rows.filter((r) =>
-      inDateRange(toDateISO(r.sale.createdAt), data?.dateFrom, data?.dateTo),
-    )
+    const fieldRows = await db
+      .select({
+        sale: sales,
+        charge: fieldEntryCharges,
+        person: people,
+      })
+      .from(fieldEntryCharges)
+      .innerJoin(sales, eq(fieldEntryCharges.saleId, sales.id))
+      .innerJoin(people, eq(fieldEntryCharges.personId, people.id))
 
-    return toCsv(
-      [
-        'numero_venta',
-        'fecha',
-        'metodo_pago',
-        'numero_recibo',
-        'estado_venta',
-        'total_venta',
-        'dni',
-        'apellido',
-        'nombre',
-        'tipo_condicion',
-        'plan',
-        'importe_item',
-      ],
-      filtered.map((r) => [
-        r.sale.saleNumber,
-        toISOString(r.sale.createdAt),
-        r.sale.paymentMethod,
-        r.sale.receiptNumber,
-        r.sale.status,
-        r.sale.totalAmount,
-        r.person.dni,
-        r.person.lastName,
-        r.person.firstName,
-        r.item.conditionType,
-        r.plan.name,
-        r.item.unitPrice,
-      ]),
-    )
+    const headers = [
+      'numero_venta', 'fecha', 'metodo_pago', 'numero_recibo',
+      'estado_venta', 'total_venta', 'dni', 'apellido', 'nombre',
+      'tipo_condicion', 'concepto', 'importe_item',
+    ]
+    const planCsvRows = planRows
+      .filter((r) => inDateRange(toDateISO(r.sale.createdAt), data?.dateFrom, data?.dateTo))
+      .map((r) => [
+        r.sale.saleNumber, toISOString(r.sale.createdAt), r.sale.paymentMethod,
+        r.sale.receiptNumber, r.sale.status, r.sale.totalAmount, r.person.dni,
+        r.person.lastName, r.person.firstName, r.item.conditionType,
+        r.plan.name, r.item.unitPrice,
+      ])
+    const fieldCsvRows = fieldRows
+      .filter((r) => inDateRange(toDateISO(r.sale.createdAt), data?.dateFrom, data?.dateTo))
+      .map((r) => [
+        r.sale.saleNumber, toISOString(r.sale.createdAt), r.sale.paymentMethod,
+        r.sale.receiptNumber, r.sale.status, r.sale.totalAmount, r.person.dni,
+        r.person.lastName, r.person.firstName, r.charge.category,
+        'Ingreso al campo de deportes', r.charge.amount,
+      ])
+
+    return toCsv(headers, [...planCsvRows, ...fieldCsvRows])
   })
 
 export const exportPaymentsCsv = createServerFn({ method: 'GET' })
