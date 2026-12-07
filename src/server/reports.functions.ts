@@ -15,6 +15,7 @@ import {
   plans,
 } from '../../db/schema'
 import { requireUser } from './auth.server'
+import { dateISOArgentina } from '@/lib/format'
 
 function toCsv(headers: string[], rows: (string | number | null | undefined)[][]) {
   const esc = (v: unknown) => {
@@ -30,8 +31,7 @@ function toCsv(headers: string[], rows: (string | number | null | undefined)[][]
 
 function toDateISO(value: unknown): string {
   if (!value) return ''
-  if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return String(value).slice(0, 10)
+  return dateISOArgentina(value)
 }
 
 function toISOString(value: unknown): string {
