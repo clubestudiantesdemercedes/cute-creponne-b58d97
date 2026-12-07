@@ -26,7 +26,7 @@ import {
   randomCode,
   generateSaleNumber,
 } from '@/lib/permit'
-import { todayISO } from '@/lib/format'
+import { todayISO, dateISOArgentina } from '@/lib/format'
 import { resolvePrice } from './prices.db.server'
 import {
   buildSaleEmailDeliveryRows,
@@ -508,9 +508,7 @@ export const listSales = createServerFn({ method: 'GET' })
     const closedDates = new Set(closedRows.map((row) => String(row.closureDate).slice(0, 10)))
 
     const filtered = rows.filter((s) => {
-      const day = s.createdAt instanceof Date
-        ? s.createdAt.toISOString().slice(0, 10)
-        : String(s.createdAt).slice(0, 10)
+      const day = dateISOArgentina(s.createdAt)
       if (data.dateFrom && day < data.dateFrom) return false
       if (data.dateTo && day > data.dateTo) return false
       return true
@@ -530,7 +528,7 @@ export const listSales = createServerFn({ method: 'GET' })
           ? s.createdAt.toISOString()
           : String(s.createdAt),
       createdByName: s.createdByName ?? 'Usuario',
-      cashClosed: closedDates.has(s.createdAt instanceof Date ? s.createdAt.toISOString().slice(0, 10) : String(s.createdAt).slice(0, 10)),
+      cashClosed: closedDates.has(dateISOArgentina(s.createdAt)),
     }))
   })
 
@@ -629,9 +627,7 @@ export const voidSale = createServerFn({ method: 'POST' })
         throw new Error('Solo podés anular las ventas que registraste.')
       }
 
-      const saleDate = sale.createdAt instanceof Date
-        ? sale.createdAt.toISOString().slice(0, 10)
-        : String(sale.createdAt).slice(0, 10)
+      const saleDate = dateISOArgentina(sale.createdAt)
       const [closure] = await tx.select().from(cashClosures).where(eq(cashClosures.closureDate, saleDate))
       if (closure?.status === 'cerrada') {
         throw new Error('No se puede anular esta venta porque la caja de ese día ya está cerrada.')
