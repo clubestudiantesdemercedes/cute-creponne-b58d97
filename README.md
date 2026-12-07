@@ -5,6 +5,7 @@ Aplicación web para gestionar la temporada de pileta del Club Atlético Estudia
 ## Funcionalidades principales
 
 - **Venta rápida**: selección de tipo de persona (socio / no socio / convenio / deportista), búsqueda o alta de persona, selección de plan con precio automático, carga de varias personas en una misma venta y pago único.
+- **Ingreso al campo de deportes**: desde Ventas → No socio se puede registrar solo el ingreso o sumarlo a un plan de pileta en el mismo carrito. Tarifas: mayor $5.000; menor hasta 12 años inclusive y jubilado $2.500. Los convenios con beneficio sin cargo quedan registrados como exenciones. Cada ingreso se vincula a la venta y al registro de acceso, sin generar permisos ni QR de pileta.
 - **Permisos y QR**: cada persona recibe un permiso individual con fechas de vigencia calculadas automáticamente y un código QR verificable.
 - **Control de ingreso**: pantalla mobile-first para escanear el QR (usando la API `BarcodeDetector` del navegador) o buscar por DNI, con aviso de ingresos duplicados y bloqueo de permisos vencidos.
 - **Socios**: importación masiva desde CSV/Excel (con vista previa de nuevos/actualizados/errores), fecha de alta, categoría y búsqueda por número de socio o DNI.
