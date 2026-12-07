@@ -42,6 +42,7 @@ const SaleItemInput = z.object({
 })
 
 const CreateSaleInput = z.object({
+  applyFamilyDiscount: z.boolean().optional().default(false),
   items: z.array(SaleItemInput).default([]),
   fieldEntries: z.array(z.object({
     personId: z.number(),
@@ -296,6 +297,8 @@ export const createSale = createServerFn({ method: 'POST' })
       conditionType: PriceCondition
       conventionId: number | null
       planId: number
+      originalUnitPrice: number
+      familyDiscountPercent: number
       unitPrice: number
     }> = []
 
@@ -311,15 +314,32 @@ export const createSale = createServerFn({ method: 'POST' })
       if (unitPrice < 0 || (unitPrice === 0 && conditionType !== 'convenio')) {
         throw new Error('No se puede registrar la venta: hay una tarifa inválida. Revisá Planes y tarifas.')
       }
-      total += unitPrice
       resolvedItems.push({
         personId: item.personId,
         conditionType,
         conventionId: item.conventionId ?? null,
         planId: item.planId,
+        originalUnitPrice: unitPrice,
+        familyDiscountPercent: 0,
         unitPrice,
       })
     }
+
+    if (data.applyFamilyDiscount && resolvedItems.length >= 3) {
+      const discountOrder = resolvedItems
+        .map((item, index) => ({ index, price: item.originalUnitPrice }))
+        .sort((a, b) => b.price - a.price || a.index - b.index)
+
+      discountOrder.forEach(({ index }, position) => {
+        if (position < 2) return
+        const discountPercent = position === 2 ? 50 : 75
+        const item = resolvedItems[index]
+        item.familyDiscountPercent = discountPercent
+        item.unitPrice = Math.round(item.originalUnitPrice * (100 - discountPercent) / 100)
+      })
+    }
+
+    total += resolvedItems.reduce((sum, item) => sum + item.unitPrice, 0)
 
     const fieldPersonIds = data.fieldEntries.map((item) => item.personId)
     if (new Set(fieldPersonIds).size !== fieldPersonIds.length) {
@@ -420,6 +440,8 @@ export const createSale = createServerFn({ method: 'POST' })
           paymentMethod: data.paymentMethod,
           fieldEntries: insertedFieldCharges.length,
           fieldEntryExemptions: insertedFieldCharges.filter((row) => row.amount === 0).length,
+          familyDiscountApplied: data.applyFamilyDiscount && resolvedItems.some((item) => item.familyDiscountPercent > 0),
+          familyDiscountTotal: resolvedItems.reduce((sum, item) => sum + item.originalUnitPrice - item.unitPrice, 0),
         },
       })
 
