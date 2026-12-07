@@ -5,6 +5,7 @@ import { db } from './db.server'
 import {
   sales,
   saleItems,
+  fieldEntryCharges,
   saleEmailDeliveries,
   payments,
   permits,
@@ -15,6 +16,9 @@ import {
   entries,
   cashClosures,
   users,
+  conventions,
+  conventionBeneficiaries,
+  appConfig,
 } from '../../db/schema'
 import { requireUser } from './auth.server'
 import {
@@ -39,7 +43,12 @@ const SaleItemInput = z.object({
 })
 
 const CreateSaleInput = z.object({
-  items: z.array(SaleItemInput).min(1),
+  items: z.array(SaleItemInput).default([]),
+  fieldEntries: z.array(z.object({
+    personId: z.number(),
+    isJubilado: z.boolean().optional().default(false),
+    conventionId: z.number().optional().nullable(),
+  })).default([]),
   paymentMethod: z.enum([
     'efectivo',
     'transferencia',
@@ -51,6 +60,9 @@ const CreateSaleInput = z.object({
   receiptNumber: z.string().trim().max(80).optional().nullable(),
   notes: z.string().optional().nullable(),
 }).superRefine((data, ctx) => {
+  if (data.items.length === 0 && data.fieldEntries.length === 0) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Agregá al menos un plan o un ingreso al campo.', path: ['items'] })
+  }
   if (data.paymentMethod !== 'sin_cargo' && !data.receiptNumber?.trim()) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
@@ -159,6 +171,75 @@ async function resolveSaleUnitPrice(item: {
   return { conditionType, unitPrice }
 }
 
+/** Resolve a field-entry charge without creating a pool plan or permit. */
+async function resolveFieldEntryCharge(item: {
+  personId: number
+  isJubilado: boolean
+  conventionId: number | null
+}) {
+  const [person] = await db.select().from(people).where(eq(people.id, item.personId))
+  if (!person || person.status !== 'activo') throw new Error('Persona inválida o inactiva para el ingreso al campo.')
+
+  const [member] = await db.select({ id: members.id }).from(members).where(eq(members.personId, item.personId))
+  if (member) throw new Error('El cobro de ingreso al campo desde No socio solo corresponde a personas no socias.')
+
+  const today = todayISO()
+  const eligible = await db
+    .select({
+      conventionId: conventions.id,
+      isFree: conventions.isFree,
+    })
+    .from(conventionBeneficiaries)
+    .innerJoin(conventions, eq(conventionBeneficiaries.conventionId, conventions.id))
+    .where(and(
+      eq(conventionBeneficiaries.personId, item.personId),
+      eq(conventionBeneficiaries.status, 'activo'),
+      eq(conventions.status, 'activo'),
+    ))
+
+  const activeFreeConvention = eligible.find((row) => row.isFree)
+  const selectedFreeConvention = item.conventionId
+    ? eligible.find((row) => row.conventionId === item.conventionId && row.isFree)
+    : activeFreeConvention
+
+  if (item.conventionId && !eligible.some((row) => row.conventionId === item.conventionId)) {
+    throw new Error('El convenio indicado no está activo para esta persona.')
+  }
+
+  const [personConvention] = selectedFreeConvention
+    ? await db.select().from(conventions).where(eq(conventions.id, selectedFreeConvention.conventionId))
+    : []
+
+  const conventionIsInDate = !!personConvention &&
+    (!personConvention.startDate || personConvention.startDate <= today) &&
+    (!personConvention.endDate || personConvention.endDate >= today)
+  const exempt = !!selectedFreeConvention && conventionIsInDate
+
+  const age = ageYearsFromBirthDate(person.birthDate)
+  const category = item.isJubilado ? 'jubilado' : age != null && age <= 12 ? 'menor' : 'mayor'
+
+  const configRows = await db.select().from(appConfig).where(inArray(appConfig.key, [
+    'field_entry_adult_price',
+    'field_entry_reduced_price',
+  ]))
+  const config = new Map(configRows.map((row) => [row.key, row.value]))
+  const adultPrice = Number.parseInt(config.get('field_entry_adult_price') ?? '5000', 10)
+  const reducedPrice = Number.parseInt(config.get('field_entry_reduced_price') ?? '2500', 10)
+  const amount = exempt ? 0 : category === 'mayor' ? adultPrice : reducedPrice
+
+  if (!Number.isSafeInteger(amount) || amount < 0) {
+    throw new Error('La tarifa de ingreso al campo no está configurada correctamente.')
+  }
+
+  return {
+    personId: item.personId,
+    conventionId: exempt ? selectedFreeConvention!.conventionId : item.conventionId,
+    amount,
+    category: exempt ? 'convenio_exento' : category,
+    exemptionReason: exempt ? 'convenio_is_free' : null,
+  }
+}
+
 /** Fin del permiso vigente/pendiente más lejano de la persona (pileta). */
 async function getLatestRelevantPermitEnd(
   personId: number,
@@ -188,23 +269,18 @@ export const createSale = createServerFn({ method: 'POST' })
   .inputValidator(CreateSaleInput)
   .handler(async ({ data }) => {
     const user = await requireUser()
-
     if (user.role !== 'admin' && user.role !== 'operador') {
       throw new Error('No tenés permisos para registrar ventas.')
     }
 
     const planIds = [...new Set(data.items.map((i) => i.planId))]
-
-    const planRows = await db
-      .select()
-      .from(plans)
-      .where(inArray(plans.id, planIds))
-
+    const planRows = planIds.length
+      ? await db.select().from(plans).where(inArray(plans.id, planIds))
+      : []
     const planById = new Map(planRows.map((p) => [p.id, p]))
-
     let total = 0
 
-        const resolvedItems: Array<{
+    const resolvedItems: Array<{
       personId: number
       conditionType: PriceCondition
       conventionId: number | null
@@ -213,12 +289,7 @@ export const createSale = createServerFn({ method: 'POST' })
     }> = []
 
     for (const item of data.items) {
-      const plan = planById.get(item.planId)
-
-      if (!plan) {
-        throw new Error('Plan inválido.')
-      }
-
+      if (!planById.has(item.planId)) throw new Error('Plan inválido.')
       const { conditionType, unitPrice } = await resolveSaleUnitPrice({
         personId: item.personId,
         conditionType: item.conditionType,
@@ -226,9 +297,10 @@ export const createSale = createServerFn({ method: 'POST' })
         planId: item.planId,
         isJubilado: item.isJubilado ?? false,
       })
-
+      if (unitPrice < 0 || (unitPrice === 0 && conditionType !== 'convenio')) {
+        throw new Error('No se puede registrar la venta: hay una tarifa inválida. Revisá Planes y tarifas.')
+      }
       total += unitPrice
-
       resolvedItems.push({
         personId: item.personId,
         conditionType,
@@ -236,90 +308,78 @@ export const createSale = createServerFn({ method: 'POST' })
         planId: item.planId,
         unitPrice,
       })
+    }
 
-      // $0 solo permitido en convenio (cortesía / entrenadores)
-      if (unitPrice < 0) {
-        throw new Error(
-          'No se puede registrar la venta: tarifa inválida. Revisá Planes y tarifas.',
-        )
-      }
-      if (unitPrice === 0 && conditionType !== 'convenio') {
-        throw new Error(
-          'No se puede registrar la venta: hay un ítem sin tarifa válida (precio $0). Revisá Planes y tarifas.',
-        )
-      }
+    const fieldPersonIds = data.fieldEntries.map((item) => item.personId)
+    if (new Set(fieldPersonIds).size !== fieldPersonIds.length) {
+      throw new Error('No podés agregar dos veces el ingreso al campo de la misma persona.')
+    }
+    const resolvedFieldEntries = []
+    for (const item of data.fieldEntries) {
+      const charge = await resolveFieldEntryCharge({
+        personId: item.personId,
+        isJubilado: item.isJubilado ?? false,
+        conventionId: item.conventionId ?? null,
+      })
+      total += charge.amount
+      resolvedFieldEntries.push(charge)
     }
 
     const isFreeSale = total === 0
-    if (isFreeSale && data.paymentMethod !== 'sin_cargo') throw new Error('Las operaciones sin cargo deben registrarse con el método Sin cargo.')
-    if (!isFreeSale && data.paymentMethod === 'sin_cargo') throw new Error('El método Sin cargo solo puede utilizarse cuando el total es $0.')
-
-    // ------------------------------------------------------------
-    // CREAR VENTA (TODO O NADA)
-    // ------------------------------------------------------------
+    if (isFreeSale && data.paymentMethod !== 'sin_cargo') {
+      throw new Error('Las operaciones sin cargo deben registrarse con el método Sin cargo.')
+    }
+    if (!isFreeSale && data.paymentMethod === 'sin_cargo') {
+      throw new Error('El método Sin cargo solo puede utilizarse cuando el total es $0.')
+    }
 
     const result = await db.transaction(async (tx) => {
-      const [sale] = await tx
-        .insert(sales)
-        .values({
-          saleNumber: generateSaleNumber(),
-          createdByUserId: user.userId,
-          totalAmount: total,
-          paymentMethod: data.paymentMethod,
-          receiptNumber: data.paymentMethod === 'sin_cargo' ? null : data.receiptNumber!.trim(),
-          notes: data.notes || null,
-        })
-        .returning()
+      const [sale] = await tx.insert(sales).values({
+        saleNumber: generateSaleNumber(),
+        createdByUserId: user.userId,
+        totalAmount: total,
+        paymentMethod: data.paymentMethod,
+        receiptNumber: data.paymentMethod === 'sin_cargo' ? null : data.receiptNumber!.trim(),
+        notes: data.notes || null,
+      }).returning()
 
-      const insertedItems = await tx
-        .insert(saleItems)
-        .values(
-          resolvedItems.map((item) => ({
-            ...item,
-            saleId: sale.id,
-          })),
-        )
-        .returning()
+      const insertedItems = resolvedItems.length
+        ? await tx.insert(saleItems).values(resolvedItems.map((item) => ({ ...item, saleId: sale.id }))).returning()
+        : []
 
-      // Las cortesías no generan movimientos en la tabla de pagos ni en caja.
+      const insertedFieldCharges = resolvedFieldEntries.length
+        ? await tx.insert(fieldEntryCharges).values(resolvedFieldEntries.map((item) => ({ ...item, saleId: sale.id }))).returning()
+        : []
+
       if (!isFreeSale) {
-        await tx.insert(payments).values({ saleId: sale.id, amount: total, method: data.paymentMethod, createdByUserId: user.userId })
+        await tx.insert(payments).values({
+          saleId: sale.id,
+          amount: total,
+          method: data.paymentMethod,
+          createdByUserId: user.userId,
+        })
       }
 
       const today = todayISO()
       const permitRows = []
       const queuedEndByPerson = new Map<number, string>()
-
       for (const item of insertedItems) {
         const plan = planById.get(item.planId)!
-
         let baseStart = today
-        const latestEnd =
-          queuedEndByPerson.get(item.personId) ??
+        const latestEnd = queuedEndByPerson.get(item.personId) ??
           (await getLatestRelevantPermitEnd(item.personId))
-
-        if (latestEnd && latestEnd >= today) {
-          baseStart = dayAfterISO(latestEnd)
-        }
-
+        if (latestEnd && latestEnd >= today) baseStart = dayAfterISO(latestEnd)
         const { startDate, endDate } = computePermitDates(plan, baseStart)
-
         if (endDate < startDate) {
-          throw new Error(
-            'El permiso no puede generarse: la fecha de inicio queda después del fin de temporada. Revisá las fechas del plan temporada.',
-          )
+          throw new Error('El permiso no puede generarse: la fecha de inicio queda después del fin de temporada. Revisá las fechas del plan temporada.')
         }
-
         queuedEndByPerson.set(item.personId, endDate)
-
         permitRows.push({
-          code:
-            item.conditionType === 'socio' ||
-            item.conditionType === 'deportista'
-              ? randomCode('SOC')
-              : item.conditionType === 'no_socio'
-                ? randomCode('NOS')
-                : randomCode('NOC'),
+          code: item.conditionType === 'socio' || item.conditionType === 'deportista'
+            ? randomCode('SOC')
+            : item.conditionType === 'no_socio'
+              ? randomCode('NOS')
+              : randomCode('NOC'),
           personId: item.personId,
           saleItemId: item.id,
           planId: item.planId,
@@ -330,29 +390,22 @@ export const createSale = createServerFn({ method: 'POST' })
         })
       }
 
-      const insertedPermits = await tx
-        .insert(permits)
-        .values(permitRows)
-        .returning()
+      const insertedPermits = permitRows.length
+        ? await tx.insert(permits).values(permitRows).returning()
+        : []
 
-      const personIdsForEntry = [
-        ...new Set(insertedItems.map((item) => item.personId)),
-      ]
-
+      // A field-entry check-in is recorded only when its corresponding charge
+      // (paid or convention-exempt) is part of this confirmed sale.
       const createdEntries = []
-
-      for (const personId of personIdsForEntry) {
-        const [entry] = await tx
-          .insert(entries)
-          .values({
-            personId,
-            permitId: null,
-            checkedInByUserId: user.userId,
-            method: 'manual',
-            entryType: 'campo_deportes',
-          })
-          .returning()
-
+      for (const charge of insertedFieldCharges) {
+        const [entry] = await tx.insert(entries).values({
+          personId: charge.personId,
+          permitId: null,
+          fieldEntryChargeId: charge.id,
+          checkedInByUserId: user.userId,
+          method: 'manual',
+          entryType: 'campo_deportes',
+        }).returning()
         createdEntries.push(entry)
       }
 
@@ -365,45 +418,35 @@ export const createSale = createServerFn({ method: 'POST' })
           total,
           itemCount: insertedItems.length,
           paymentMethod: data.paymentMethod,
-          campoEntries: createdEntries.length,
+          fieldEntries: insertedFieldCharges.length,
+          fieldEntryExemptions: insertedFieldCharges.filter((row) => row.amount === 0).length,
         },
       })
 
-      // Leer los datos necesarios para responder mientras la transacción
-      // sigue abierta: si falla esta consulta, la venta también se revierte
-      // y el operador no recibe un error ambiguo después del commit.
-      const peopleRows = await tx
-        .select()
-        .from(people)
-        .where(inArray(people.id, personIdsForEntry))
-
-      return { sale, insertedItems, insertedPermits, createdEntries, peopleRows }
+      const allPersonIds = [...new Set([
+        ...insertedItems.map((item) => item.personId),
+        ...insertedFieldCharges.map((item) => item.personId),
+      ])]
+      const peopleRows = allPersonIds.length
+        ? await tx.select().from(people).where(inArray(people.id, allPersonIds))
+        : []
+      return { sale, insertedItems, insertedPermits, insertedFieldCharges, createdEntries, peopleRows }
     })
 
-    const { sale, insertedItems, insertedPermits, createdEntries, peopleRows } = result
+    const { sale, insertedItems, insertedPermits, insertedFieldCharges, createdEntries, peopleRows } = result
+    const personById = new Map(peopleRows.map((person) => [person.id, person]))
+    const planPersonIds = [...new Set(insertedItems.map((item) => item.personId))]
+    const planPeopleRows = peopleRows.filter((person) => planPersonIds.includes(person.id))
 
-    // ------------------------------------------------------------
-    // OBTENER PERSONAS
-    // ------------------------------------------------------------
-
-    const personById = new Map(
-      peopleRows.map((person) => [person.id, person]),
-    )
-
-    // La venta y los permisos ya fueron confirmados en la transacción anterior.
-    // La preparación de correos se ejecuta después y nunca puede revertir la venta.
-    const deliveryRows = buildSaleEmailDeliveryRows(sale.id, peopleRows)
+    const deliveryRows = insertedItems.length
+      ? buildSaleEmailDeliveryRows(sale.id, planPeopleRows)
+      : []
     let emailDeliveries: Array<typeof saleEmailDeliveries.$inferSelect> = []
     let emailQueueError: string | null = null
-
     if (deliveryRows.length > 0) {
       const queueResult = await captureEmailQueueCreation(() =>
-        db
-          .insert(saleEmailDeliveries)
-          .values(deliveryRows)
-          .returning(),
+        db.insert(saleEmailDeliveries).values(deliveryRows).returning(),
       )
-
       emailDeliveries = queueResult.value ?? []
       if (queueResult.error) {
         emailQueueError = 'La venta y sus permisos quedaron registrados, pero no se pudo preparar la cola de correos. Avisá al administrador para revisar el registro.'
@@ -411,25 +454,20 @@ export const createSale = createServerFn({ method: 'POST' })
       }
     }
 
-    // ------------------------------------------------------------
-    // RESPUESTA
-    // ------------------------------------------------------------
-
     return {
       sale,
-
       items: insertedItems.map((item) => ({
         ...item,
         person: personById.get(item.personId)!,
         plan: planById.get(item.planId)!,
       })),
-
       permits: insertedPermits,
-
+      fieldEntryCharges: insertedFieldCharges.map((charge) => ({
+        ...charge,
+        person: personById.get(charge.personId)!,
+      })),
       entries: createdEntries,
-
       emailDeliveries,
-
       emailQueueError,
     }
   })
