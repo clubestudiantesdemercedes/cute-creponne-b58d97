@@ -203,14 +203,17 @@ async function resolveFieldEntryCharge(item: {
     (!row.startDate || row.startDate <= today) &&
     (!row.endDate || row.endDate >= today)
   const activeFreeConvention = eligible.find((row) => row.isFree && validOnDate(row))
-  const selectedConvention = item.conventionId
+  const explicitlySelectedConvention = item.conventionId
     ? eligible.find((row) => row.conventionId === item.conventionId)
-    : activeFreeConvention
+    : undefined
 
-  if (item.conventionId && (!selectedConvention || !validOnDate(selectedConvention))) {
+  if (item.conventionId && (!explicitlySelectedConvention || !validOnDate(explicitlySelectedConvention))) {
     throw new Error('El convenio indicado no está vigente para esta persona.')
   }
 
+  const selectedConvention = explicitlySelectedConvention?.isFree
+    ? explicitlySelectedConvention
+    : activeFreeConvention ?? explicitlySelectedConvention
   const exempt = !!selectedConvention && selectedConvention.isFree && validOnDate(selectedConvention)
 
   const dayStart = new Date(today + 'T00:00:00-03:00')
