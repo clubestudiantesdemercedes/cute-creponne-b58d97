@@ -18,7 +18,6 @@ import {
   users,
   conventions,
   conventionBeneficiaries,
-  appConfig,
 } from '../../db/schema'
 import { requireUser } from './auth.server'
 import {
@@ -216,26 +215,12 @@ async function resolveFieldEntryCharge(item: {
     : activeFreeConvention ?? explicitlySelectedConvention
   const exempt = !!selectedConvention && selectedConvention.isFree && validOnDate(selectedConvention)
 
-  const dayStart = new Date(today + 'T00:00:00-03:00')
-  const dayEnd = new Date(today + 'T23:59:59.999-03:00')
-  const [alreadyEntered] = await db.select({ id: entries.id }).from(entries).where(and(
-    eq(entries.personId, item.personId),
-    eq(entries.entryType, 'campo_deportes'),
-    gte(entries.occurredAt, dayStart),
-    lte(entries.occurredAt, dayEnd),
-  )).limit(1)
-  if (alreadyEntered) throw new Error('Esta persona ya tiene registrado un ingreso al campo para el día de hoy.')
-
   const age = ageYearsFromBirthDate(person.birthDate)
+  if (age == null || age < 0) throw new Error('Para cobrar el ingreso al campo es necesario tener una fecha de nacimiento válida registrada.')
   const category = item.isJubilado ? 'jubilado' : age != null && age <= 12 ? 'menor' : 'mayor'
 
-  const configRows = await db.select().from(appConfig).where(inArray(appConfig.key, [
-    'field_entry_adult_price',
-    'field_entry_reduced_price',
-  ]))
-  const config = new Map(configRows.map((row) => [row.key, row.value]))
-  const adultPrice = Number.parseInt(config.get('field_entry_adult_price') ?? '5000', 10)
-  const reducedPrice = Number.parseInt(config.get('field_entry_reduced_price') ?? '2500', 10)
+  const adultPrice = 5000
+  const reducedPrice = 2500
   const amount = exempt ? 0 : category === 'mayor' ? adultPrice : reducedPrice
 
   if (!Number.isSafeInteger(amount) || amount < 0) {
@@ -405,20 +390,9 @@ export const createSale = createServerFn({ method: 'POST' })
         ? await tx.insert(permits).values(permitRows).returning()
         : []
 
-      // A field-entry check-in is recorded only when its corresponding charge
-      // (paid or convention-exempt) is part of this confirmed sale.
-      const createdEntries = []
-      for (const charge of insertedFieldCharges) {
-        const [entry] = await tx.insert(entries).values({
-          personId: charge.personId,
-          permitId: null,
-          fieldEntryChargeId: charge.id,
-          checkedInByUserId: user.userId,
-          method: 'manual',
-          entryType: 'campo_deportes',
-        }).returning()
-        createdEntries.push(entry)
-      }
+      // El cobro no registra automáticamente el acceso físico. El check-in
+      // se confirma luego desde Control de ingreso, una vez que la persona pasa.
+      const createdEntries: typeof entries.$inferSelect[] = []
 
       await tx.insert(auditLogs).values({
         userId: user.userId,
