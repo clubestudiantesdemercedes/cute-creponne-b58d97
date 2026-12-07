@@ -7,6 +7,7 @@ import {
   lte,
   isNull,
   ne,
+  sql,
 } from 'drizzle-orm'
 import { z } from 'zod'
 import {
@@ -503,6 +504,9 @@ export const registerFieldEntryCheckIn = createServerFn({ method: 'POST' })
           .where(eq(fieldEntryCharges.id, data.chargeId))
         if (!row || row.sale.status === 'anulada') throw new Error('El cobro no existe o la venta fue anulada.')
         if (row.person.status !== 'activo') throw new Error('La persona está inactiva y no puede ingresar.')
+        // Serializa check-ins de la misma persona para evitar dos accesos
+        // simultáneos con cobros diferentes en el mismo día.
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${row.person.id})`)
         const [alreadyUsed] = await tx.select({ id: entries.id }).from(entries).where(eq(entries.fieldEntryChargeId, data.chargeId)).limit(1)
         if (alreadyUsed) throw new Error('Este ingreso ya fue confirmado anteriormente.')
         const [alreadyEnteredToday] = await tx.select({ id: entries.id }).from(entries).where(and(
