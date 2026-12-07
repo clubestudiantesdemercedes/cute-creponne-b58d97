@@ -1749,6 +1749,8 @@ function ElegirPlan({
         : persona.conditionType
   const [queueEnd, setQueueEnd] = useState(null as string | null)
   const [includeFieldEntry, setIncludeFieldEntry] = useState(false)
+  const fieldEntryReduced = !!persona.isJubilado || (ageYears(persona.birthDate) != null && ageYears(persona.birthDate)! <= 12)
+  const fieldEntryPrice = isFreeConvention ? 0 : fieldEntryReduced ? 2500 : 5000
 
   useEffect(() => {
     let cancelled = false
@@ -1811,10 +1813,10 @@ function ElegirPlan({
         <div className="mb-4 space-y-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
           <label className="flex items-start gap-2 text-sm cursor-pointer">
             <input type="checkbox" checked={includeFieldEntry} onChange={(e) => setIncludeFieldEntry(e.target.checked)} className="mt-0.5" />
-            <span><strong>Sumar ingreso al campo de deportes</strong><span className="block text-slate-600">Se cobrará junto con el plan. No genera permiso ni QR de pileta.</span></span>
+            <span><strong>Sumar ingreso al campo de deportes</strong><span className="block text-slate-600">{fieldEntryPrice === 0 ? 'Exento por convenio' : `Se suman ${formatARS(fieldEntryPrice)} al plan`}. No genera permiso ni QR de pileta.</span></span>
           </label>
           <button type="button" onClick={onAddFieldEntry} className="w-full rounded-lg border border-blue-800 bg-white px-3 py-2 text-sm font-semibold text-blue-900">
-            Registrar solamente ingreso al campo
+            Registrar solamente ingreso al campo — {fieldEntryPrice === 0 ? 'SIN CARGO' : formatARS(fieldEntryPrice)}
           </button>
         </div>
       )}
