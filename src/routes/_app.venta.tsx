@@ -81,6 +81,37 @@ type CartItem = {
   isJubilado?: boolean
 }
 
+
+type CartItemWithDiscount = CartItem & {
+  originalPrice: number
+  discountPercent: number
+}
+
+function calculateFamilyDiscount(items: CartItem[], enabled: boolean): CartItemWithDiscount[] {
+  const result: CartItemWithDiscount[] = items.map((item) => ({
+    ...item,
+    originalPrice: item.price,
+    discountPercent: 0,
+  }))
+  if (!enabled || result.length < 3) return result
+
+  // Los dos planes más caros quedan sin descuento; el tercero recibe 50%
+  // y el cuarto y siguientes 75%. En empates se conserva el orden del carrito.
+  const order = result
+    .map((item, index) => ({ index, price: item.originalPrice }))
+    .sort((a, b) => b.price - a.price || a.index - b.index)
+
+  order.forEach(({ index }, position) => {
+    if (position < 2) return
+    const discountPercent = position === 2 ? 50 : 75
+    result[index].discountPercent = discountPercent
+    result[index].price = Math.round(
+      result[index].originalPrice * (100 - discountPercent) / 100,
+    )
+  })
+  return result
+}
+
 type FieldEntryCartItem = {
   tempId: string
   personId: number
@@ -127,6 +158,11 @@ function VentaRapida() {
 
   const [cart, setCart] = useState<CartItem[]>([])
   const [fieldEntryCart, setFieldEntryCart] = useState<FieldEntryCartItem[]>([])
+  const [applyFamilyDiscount, setApplyFamilyDiscount] = useState(false)
+
+  useEffect(() => {
+    if (cart.length < 3) setApplyFamilyDiscount(false)
+  }, [cart.length])
 
   const [step, setStep] = useState<Step>({
     name: 'elegir_tipo',
@@ -229,7 +265,8 @@ function VentaRapida() {
     setStep({ name: 'elegir_tipo' })
   }
 
-  const total = cart.reduce((acc, item) => acc + item.price, 0) +
+  const cartWithDiscounts = calculateFamilyDiscount(cart, applyFamilyDiscount)
+  const total = cartWithDiscounts.reduce((acc, item) => acc + item.price, 0) +
     fieldEntryCart.reduce((acc, item) => acc + item.amount, 0)
   const cartCount = cart.length + fieldEntryCart.length
   const isFreeCart = total === 0
@@ -438,9 +475,11 @@ function VentaRapida() {
 
       {step.name === 'carrito' && (
         <Carrito
-          cart={cart}
+          cart={cartWithDiscounts}
           fieldEntries={fieldEntryCart}
           total={total}
+          applyFamilyDiscount={applyFamilyDiscount}
+          onApplyFamilyDiscount={setApplyFamilyDiscount}
           onRemoveFieldEntry={(id) => setFieldEntryCart((current) => current.filter((item) => item.tempId !== id))}
           onRemove={(id) =>
             setCart((current) =>
@@ -1924,14 +1963,18 @@ function Carrito({
   cart,
   fieldEntries,
   total,
+  applyFamilyDiscount,
+  onApplyFamilyDiscount,
   onRemoveFieldEntry,
   onRemove,
   onAddMore,
   onConfirmed,
 }: {
-  cart: CartItem[]
+  cart: CartItemWithDiscount[]
   fieldEntries: FieldEntryCartItem[]
   total: number
+  applyFamilyDiscount: boolean
+  onApplyFamilyDiscount: (enabled: boolean) => void
   onRemoveFieldEntry: (id: string) => void
   onRemove: (id: string) => void
   onAddMore: () => void
@@ -1969,6 +2012,7 @@ function Carrito({
     try {
       const result = await createSale({
         data: {
+          applyFamilyDiscount,
           items: cart.map((i) => ({
             personId: i.personId,
             conditionType: i.conditionType,
@@ -2035,9 +2079,15 @@ function Carrito({
             </div>
 
             <div className="flex items-center gap-3">
-              <span className={`font-bold ${item.price === 0 && item.conditionType === 'convenio' ? 'text-violet-700' : 'text-blue-900'}`}>
-                {item.isFree ? 'SIN CARGO' : formatARS(item.price)}
-              </span>
+              <div className="text-right">
+                {item.discountPercent > 0 && <>
+                  <p className="text-xs text-slate-400 line-through">{formatARS(item.originalPrice)}</p>
+                  <p className="text-[11px] font-medium text-emerald-700">Descuento familiar {item.discountPercent}%</p>
+                </>}
+                <span className={`font-bold ${item.price === 0 && item.conditionType === 'convenio' ? 'text-violet-700' : 'text-blue-900'}`}>
+                  {item.isFree ? 'SIN CARGO' : formatARS(item.price)}
+                </span>
+              </div>
 
               <button
                 onClick={() =>
@@ -2067,6 +2117,21 @@ function Carrito({
           <li className="py-4 text-slate-400 text-sm">El carrito está vacío.</li>
         )}
       </ul>
+
+      {cart.length >= 3 && (
+        <label className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 mb-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={applyFamilyDiscount}
+            onChange={(event) => onApplyFamilyDiscount(event.target.checked)}
+            className="mt-1 h-4 w-4 accent-blue-700"
+          />
+          <span className="text-sm text-blue-950">
+            <span className="block font-semibold">Aplicar descuento familiar</span>
+            <span className="block text-xs text-blue-800">Tercer plan: 50% de descuento. Cuarto y siguientes: 75%. Se aplica a los planes de menor valor, no al ingreso al campo.</span>
+          </span>
+        </label>
+      )}
 
       <div className="flex justify-between items-center py-3 border-t border-slate-200 mt-2">
         <span className="font-bold">
