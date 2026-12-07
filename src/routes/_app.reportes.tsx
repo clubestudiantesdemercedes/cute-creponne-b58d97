@@ -488,10 +488,21 @@ function ReportesPage() {
                                 </li>
                               ))}
                             </ul>
-                            {saleDetail.items.length === 0 && (
-                              <p className="text-slate-400 text-sm">
-                                Esta venta no tiene ítems.
-                              </p>
+                            {saleDetail.fieldEntryCharges?.length > 0 && (
+                              <div className="mt-4 space-y-2">
+                                <p className="text-xs font-semibold text-slate-600 uppercase">Ingresos al campo de deportes</p>
+                                {saleDetail.fieldEntryCharges.map((row: any) => (
+                                  <div key={row.charge.id} className="bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 text-sm">
+                                    <p className="font-medium">{row.person.lastName}, {row.person.firstName} <span className="text-slate-500 font-normal">— DNI {row.person.dni}</span></p>
+                                    <p className="text-xs text-slate-600 mt-0.5">
+                                      {row.charge.category === 'convenio_exento' ? `Exento por convenio: ${row.convention?.name ?? 'Convenio'}` : row.charge.category === 'jubilado' ? 'Jubilado' : row.charge.category === 'menor' ? 'Menor hasta 12 años' : 'Mayor'} · {row.charge.amount === 0 ? 'SIN CARGO' : formatARS(row.charge.amount)}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            {saleDetail.items.length === 0 && saleDetail.fieldEntryCharges?.length === 0 && (
+                              <p className="text-slate-400 text-sm">Esta venta no tiene ítems.</p>
                             )}
                           </div>
                         )}
