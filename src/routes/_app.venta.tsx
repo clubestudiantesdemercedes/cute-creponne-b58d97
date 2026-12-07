@@ -21,6 +21,7 @@ import {
   listActiveConventions,
   createConventionBeneficiary,
   getPersonConvention,
+  updatePersonPhone,
 } from '@/server/people.functions'
 
 import { upsertMember } from '@/server/members.functions'
@@ -2248,26 +2249,16 @@ function Carrito({
    WHATSAPP
    ============================================================ */
 
-function normalizeWhatsAppPhone(
-  phone: string,
-) {
+function normalizeWhatsAppPhone(phone: string) {
   let value = phone.replace(/\D/g, '')
-
   if (!value) return ''
 
-  if (value.startsWith('54')) {
-    value = value.slice(2)
+  // WhatsApp requiere el formato internacional argentino para móviles: 549 + característica + número.
+  if (value.startsWith('549')) return value
+  if (value.startsWith('54')) return `549${value.slice(2).replace(/^9/, '')}`
+  if (value.startsWith('0')) value = value.slice(1)
 
-    if (value.startsWith('9')) {
-      value = value.slice(1)
-    }
-  }
-
-  if (value.startsWith('0')) {
-    value = value.slice(1)
-  }
-
-  return `54${value}`
+  return `549${value}`
 }
 
 function buildWhatsAppUrl({
@@ -2343,6 +2334,32 @@ function VentaConfirmada({
   const [emailDeliveries, setEmailDeliveries] = useState<any[]>(initialEmailDeliveries)
   const [emailBusy, setEmailBusy] = useState(false)
   const [emailNotice, setEmailNotice] = useState<string | null>(emailQueueError)
+  const [phoneDrafts, setPhoneDrafts] = useState<Record<number, string>>({})
+  const [savedPhones, setSavedPhones] = useState<Record<number, string>>({})
+  const [phoneSavingId, setPhoneSavingId] = useState<number | null>(null)
+  const [phoneSaveErrors, setPhoneSaveErrors] = useState<Record<number, string>>({})
+
+  async function saveMissingPhone(personId: number) {
+    const phone = (phoneDrafts[personId] ?? '').trim()
+    if (phone.length < 6) {
+      setPhoneSaveErrors((current) => ({ ...current, [personId]: 'Ingresá un teléfono válido con característica.' }))
+      return
+    }
+
+    setPhoneSavingId(personId)
+    setPhoneSaveErrors((current) => ({ ...current, [personId]: '' }))
+    try {
+      const updated = await updatePersonPhone({ data: { personId, phone } })
+      setSavedPhones((current) => ({ ...current, [personId]: updated.phone ?? phone }))
+    } catch (error) {
+      setPhoneSaveErrors((current) => ({
+        ...current,
+        [personId]: error instanceof Error ? error.message : 'No se pudo guardar el teléfono.',
+      }))
+    } finally {
+      setPhoneSavingId(null)
+    }
+  }
 
   useEffect(() => {
     const hasPendingDelivery = initialEmailDeliveries.some(
@@ -2475,7 +2492,7 @@ function VentaConfirmada({
         )
 
         const phone =
-          item.person?.phone ?? ''
+          savedPhones[item.person.id] ?? item.person?.phone ?? ''
 
         const whatsappUrl =
           permit && phone
@@ -2563,10 +2580,37 @@ function VentaConfirmada({
                     WhatsApp: {phone}
                   </p>
                 ) : (
-                  <p className="text-xs text-amber-600 mt-2">
-                    Esta persona no tiene teléfono
-                    registrado.
-                  </p>
+                  <form
+                    className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-left"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void saveMissingPhone(item.person.id)
+                    }}
+                  >
+                    <label className="block text-sm font-medium text-slate-700" htmlFor={`whatsapp-phone-${item.person.id}`}>
+                      No tiene teléfono registrado. Agregar número para enviar el permiso por WhatsApp
+                    </label>
+                    <input
+                      id={`whatsapp-phone-${item.person.id}`}
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={phoneDrafts[item.person.id] ?? ''}
+                      onChange={(event) => setPhoneDrafts((current) => ({ ...current, [item.person.id]: event.target.value }))}
+                      placeholder="+54 9 11 1234-5678"
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    />
+                    {phoneSaveErrors[item.person.id] && (
+                      <p role="alert" className="text-xs text-red-700">{phoneSaveErrors[item.person.id]}</p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={phoneSavingId === item.person.id || (phoneDrafts[item.person.id] ?? '').trim().length < 6}
+                      className="w-full rounded-lg bg-blue-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                    >
+                      {phoneSavingId === item.person.id ? 'Guardando…' : 'Guardar teléfono'}
+                    </button>
+                  </form>
                 )}
 
                 {whatsappUrl && (
