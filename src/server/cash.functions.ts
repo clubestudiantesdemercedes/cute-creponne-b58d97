@@ -3,13 +3,13 @@ import { eq, ne } from 'drizzle-orm'
 import { db } from './db.server'
 import { sales, cashClosures, auditLogs } from '../../db/schema'
 import { requireUser } from './auth.server'
+import { dateISOArgentina } from '@/lib/format'
 
 const PAYMENT_METHODS = ['efectivo', 'transferencia', 'mercadopago', 'tarjeta', 'otro'] as const
 
 function toDateISO(value: unknown): string {
   if (!value) return ''
-  if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return String(value).slice(0, 10)
+  return dateISOArgentina(value)
 }
 
 function toISOStringOrNull(value: unknown): string | null {
