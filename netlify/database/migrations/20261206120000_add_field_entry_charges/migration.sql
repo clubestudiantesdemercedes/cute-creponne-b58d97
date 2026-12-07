@@ -18,3 +18,9 @@ CREATE INDEX IF NOT EXISTS "field_entry_charges_person_id_idx"
 ALTER TABLE "entries"
   ADD COLUMN IF NOT EXISTS "field_entry_charge_id" integer
   REFERENCES "field_entry_charges"("id");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "field_entry_charge_sale_person_idx"
+  ON "field_entry_charges" ("sale_id", "person_id");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "entries_field_entry_charge_idx"
+  ON "entries" ("field_entry_charge_id");
