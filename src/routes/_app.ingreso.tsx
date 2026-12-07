@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CheckCircle2, XCircle, ScanLine, Search, Camera, CameraOff, Dumbbell, Waves } from 'lucide-react'
-import { registerEntry } from '@/server/entries.functions'
+import { registerEntry, listPendingFieldEntryCharges, registerFieldEntryCheckIn } from '@/server/entries.functions'
 import { searchPeopleForEntry } from '@/server/permits.functions'
 import { getCurrentUser } from '@/server/auth.functions'
-import { formatDateAR } from '@/lib/format'
+import { formatDateAR, formatARS } from '@/lib/format'
 
 export const Route = createFileRoute('/_app/ingreso')({
   loader: async () => {
@@ -29,6 +29,35 @@ function ControlIngreso() {
   const [selectedPerson, setSelectedPerson] = useState<SearchRow | null>(null)
   const [lookupError, setLookupError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pendingFieldEntries, setPendingFieldEntries] = useState<Awaited<ReturnType<typeof listPendingFieldEntryCharges>>>([])
+  const [fieldEntryBusyId, setFieldEntryBusyId] = useState<number | null>(null)
+  const [fieldEntryError, setFieldEntryError] = useState('')
+
+  async function refreshPendingFieldEntries() {
+    if (isGuardavidas) return
+    try {
+      setPendingFieldEntries(await listPendingFieldEntryCharges())
+    } catch (error) {
+      setFieldEntryError(error instanceof Error ? error.message : 'No se pudieron cargar los ingresos pendientes.')
+    }
+  }
+
+  useEffect(() => {
+    void refreshPendingFieldEntries()
+  }, [isGuardavidas])
+
+  async function confirmFieldEntry(chargeId: number) {
+    setFieldEntryBusyId(chargeId)
+    setFieldEntryError('')
+    try {
+      await registerFieldEntryCheckIn({ data: { chargeId } })
+      await refreshPendingFieldEntries()
+    } catch (error) {
+      setFieldEntryError(error instanceof Error ? error.message : 'No se pudo confirmar el ingreso.')
+    } finally {
+      setFieldEntryBusyId(null)
+    }
+  }
 
   async function handleCode(code: string) {
     if (busy || !entryType) return
@@ -94,6 +123,28 @@ function ControlIngreso() {
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-6 space-y-6">
         <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><ScanLine className="w-6 h-6" /> Control de ingreso</h1>
+        {!isGuardavidas && (
+          <section className="bg-white rounded-xl shadow-sm p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div><h2 className="font-bold text-slate-900">Ingresos al campo pendientes</h2><p className="text-xs text-slate-500">Cobros confirmados que todavía no tienen registrado el acceso físico</p></div>
+              <button type="button" onClick={() => void refreshPendingFieldEntries()} className="text-sm font-semibold text-blue-800">Actualizar</button>
+            </div>
+            {fieldEntryError && <p role="alert" className="rounded-lg bg-red-50 border border-red-200 p-2 text-sm text-red-700">{fieldEntryError}</p>}
+            {pendingFieldEntries.length === 0 ? <p className="text-sm text-slate-500">No hay ingresos pendientes de confirmar.</p> : (
+              <div className="space-y-2">
+                {pendingFieldEntries.map((row) => (
+                  <div key={row.charge.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-slate-200 p-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{row.person.lastName}, {row.person.firstName}</p>
+                      <p className="text-xs text-slate-500">DNI {row.person.dni} · Venta {row.sale.saleNumber} · {row.charge.amount === 0 ? `Exento${row.convention ? ` (${row.convention.name})` : ''}` : formatARS(row.charge.amount)}</p>
+                    </div>
+                    <button type="button" disabled={fieldEntryBusyId === row.charge.id} onClick={() => void confirmFieldEntry(row.charge.id)} className="shrink-0 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{fieldEntryBusyId === row.charge.id ? 'Confirmando…' : 'Confirmar ingreso'}</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
         <div className="bg-white rounded-xl shadow-sm p-5">
           <p className="text-lg font-semibold text-slate-900 text-center mb-5">¿Qué ingreso querés registrar?</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
