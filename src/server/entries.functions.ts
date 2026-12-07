@@ -21,6 +21,7 @@ import {
 } from '../../db/schema'
 import { requireUser } from './auth.server'
 import { computeLiveStatus } from '@/lib/permit-status'
+import { todayISO } from '@/lib/format'
 
 // ============================================================
 // TIPOS
@@ -488,9 +489,9 @@ export const registerFieldEntryCheckIn = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const { db } = await import('./db.server')
     const user = await requireUser(['admin', 'operador'])
-    const today = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }))
-    const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-    const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    const today = todayISO()
+    const dayStart = new Date(today + 'T00:00:00-03:00')
+    const dayEnd = new Date(today + 'T23:59:59.999-03:00')
 
     try {
       return await db.transaction(async (tx) => {
