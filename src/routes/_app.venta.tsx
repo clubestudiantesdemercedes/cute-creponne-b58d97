@@ -2464,7 +2464,7 @@ function VentaConfirmada({
           <p className="font-semibold">{charge.person?.firstName} {charge.person?.lastName}</p>
           <p className="text-sm text-slate-600">Ingreso al campo de deportes — {charge.category === 'convenio_exento' ? 'Exento por convenio' : charge.category === 'jubilado' ? 'Jubilado' : charge.category === 'menor' ? 'Menor hasta 12 años' : 'Mayor'}</p>
           <p className="font-bold text-blue-900">{charge.amount === 0 ? 'SIN CARGO' : formatARS(charge.amount)}</p>
-          <p className="text-xs text-emerald-700 font-semibold">INGRESO REGISTRADO</p>
+          <p className="text-xs text-amber-700 font-semibold">COBRO CONFIRMADO · FALTA CONFIRMAR EL ACCESO FÍSICO</p>
         </Card>
       ))}
 
