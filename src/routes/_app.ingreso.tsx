@@ -97,7 +97,7 @@ function ControlIngreso() {
         <div className="bg-white rounded-xl shadow-sm p-5">
           <p className="text-lg font-semibold text-slate-900 text-center mb-5">¿Qué ingreso querés registrar?</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <button onClick={() => changeEntryType('campo_deportes')} className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-white p-6 hover:border-blue-500 hover:bg-blue-50 transition"><Dumbbell className="w-12 h-12 text-blue-800" /><div><p className="text-lg font-bold text-slate-900">Campo de deportes</p><p className="text-sm text-slate-500 mt-1">No requiere permiso de pileta</p></div></button>
+            <div className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-slate-50 p-6 opacity-80"><Dumbbell className="w-12 h-12 text-slate-500" /><div><p className="text-lg font-bold text-slate-700">Campo de deportes</p><p className="text-sm text-slate-600 mt-1">El ingreso se registra desde Ventas → No socio, donde se controla el cobro, el recibo y las exenciones.</p></div></div>
             <button onClick={() => changeEntryType('pileta')} className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-slate-200 bg-white p-6 hover:border-cyan-500 hover:bg-cyan-50 transition"><Waves className="w-12 h-12 text-cyan-700" /><div><p className="text-lg font-bold text-slate-900">Pileta</p><p className="text-sm text-slate-500 mt-1">Requiere permiso vigente</p></div></button>
           </div>
         </div>
