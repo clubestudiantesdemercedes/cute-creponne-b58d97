@@ -1736,7 +1736,7 @@ function ElegirPlan({
         {persona.dni}
       </p>
 
-      {persona.conditionType !== 'socio' && persona.conditionType !== 'deportista' && (
+      {persona.conditionType !== 'deportista' && (persona.conditionType !== 'socio' || (ageYears(persona.birthDate) ?? 0) >= 13) && (
         <label className="flex items-center gap-2 mb-4 text-sm bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 cursor-pointer">
           <input
             type="checkbox"
