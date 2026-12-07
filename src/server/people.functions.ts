@@ -602,3 +602,43 @@ export const updatePersonPhone = createServerFn({ method: 'POST' })
     return updated
   })
 
+// Actualización limitada a datos de contacto desde el flujo de ventas.
+// Los datos de identidad solo pueden modificarse desde Administración.
+export const updatePersonContactDetails = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({
+    personId: z.number().int().positive(),
+    phone: z.string().trim().max(30).optional().nullable(),
+    address: z.string().trim().max(250).optional().nullable(),
+    email: z.string().trim().max(254).email('Ingresá un correo válido.').or(z.literal('')).optional().nullable(),
+  }))
+  .handler(async ({ data }) => {
+    const user = await requireUser(['admin', 'operador'])
+    const [updated] = await db
+      .update(people)
+      .set({
+        phone: data.phone?.trim() || null,
+        address: data.address?.trim() || null,
+        email: data.email?.trim() || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(people.id, data.personId))
+      .returning({
+        id: people.id,
+        phone: people.phone,
+        address: people.address,
+        email: people.email,
+      })
+
+    if (!updated) throw new Error('No se encontró la persona para actualizar sus datos de contacto.')
+
+    await db.insert(auditLogs).values({
+      userId: user.userId,
+      action: 'actualizar_datos_contacto',
+      entityType: 'person',
+      entityId: String(updated.id),
+      details: { fields: ['phone', 'address', 'email'], source: 'sale_person_verification' },
+    })
+
+    return updated
+  })
+
