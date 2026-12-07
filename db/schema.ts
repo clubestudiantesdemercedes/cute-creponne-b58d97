@@ -173,6 +173,21 @@ export const saleItems = pgTable('sale_items', {
   unitPrice: integer('unit_price').notNull(),
 })
 
+// ---------- FIELD ENTRY CHARGES ----------
+
+// A field entry is a sale concept in its own right. It deliberately has no
+// planId and therefore never creates a pool permit or QR code.
+export const fieldEntryCharges = pgTable('field_entry_charges', {
+  id: serial().primaryKey(),
+  saleId: integer('sale_id').notNull().references(() => sales.id),
+  personId: integer('person_id').notNull().references(() => people.id),
+  conventionId: integer('convention_id').references(() => conventions.id),
+  amount: integer('amount').notNull(),
+  category: text('category').notNull(), // mayor | menor | jubilado | convenio_exento
+  exemptionReason: text('exemption_reason'), // convenio_is_free
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 export const saleEmailDeliveries = pgTable(
   'sale_email_deliveries',
   {
@@ -241,6 +256,9 @@ export const entries = pgTable('entries', {
   checkedInByUserId: integer('checked_in_by_user_id').notNull().references(() => users.id),
 
   method: text('method').notNull(), // qr | manual
+
+  // Links a paid/exempt field access without creating a pool permit.
+  fieldEntryChargeId: integer('field_entry_charge_id').references(() => fieldEntryCharges.id),
 
   // campo_deportes | pileta
   entryType: text('entry_type').notNull().default('campo_deportes'),
