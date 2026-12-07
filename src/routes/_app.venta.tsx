@@ -689,7 +689,6 @@ function BuscarSocio({
     const age = ageYears(row.person.birthDate ?? '')
     const conditionType: ConditionType =
       cat === 'deportista' ||
-      cat === 'menor' ||
       (age != null && age <= 12)
         ? 'deportista'
         : 'socio'
@@ -734,7 +733,6 @@ function BuscarSocio({
       const age = ageYears(result.person.birthDate ?? '')
       const conditionType: ConditionType =
         category === 'deportista' ||
-        category === 'menor' ||
         (age != null && age <= 12)
           ? 'deportista'
           : 'socio'
@@ -752,7 +750,6 @@ function BuscarSocio({
           address: result.person.address ?? '',
           conditionType:
             category === 'deportista' ||
-            category === 'menor' ||
             (age != null && age <= 12)
               ? 'deportista'
               : 'socio',
