@@ -236,6 +236,21 @@ async function resolveFieldEntryCharge(item: {
   }
 }
 
+export const previewFieldEntryCharge = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({
+    personId: z.number().int().positive(),
+    isJubilado: z.boolean().optional().default(false),
+    conventionId: z.number().int().positive().nullable().optional(),
+  }))
+  .handler(async ({ data }) => {
+    await requireUser(['admin', 'operador'])
+    return resolveFieldEntryCharge({
+      personId: data.personId,
+      isJubilado: data.isJubilado,
+      conventionId: data.conventionId ?? null,
+    })
+  })
+
 /** Fin del permiso vigente/pendiente más lejano de la persona (pileta). */
 async function getLatestRelevantPermitEnd(
   personId: number,
