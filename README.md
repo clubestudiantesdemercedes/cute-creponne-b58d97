@@ -5,7 +5,7 @@ Aplicación web para gestionar la temporada de pileta del Club Atlético Estudia
 ## Funcionalidades principales
 
 - **Venta rápida**: selección de tipo de persona (socio / no socio / convenio / deportista), búsqueda o alta de persona, selección de plan con precio automático, carga de varias personas en una misma venta y pago único.
-- **Ingreso al campo de deportes**: desde Ventas → No socio se puede registrar solo el ingreso o sumarlo a un plan de pileta en el mismo carrito. Tarifas: mayor $5.000; menor hasta 12 años inclusive y jubilado $2.500. Los convenios con beneficio sin cargo quedan registrados como exenciones. Cada ingreso se vincula a la venta y al registro de acceso, sin generar permisos ni QR de pileta.
+- **Ingreso al campo de deportes**: desde Ventas → No socio se puede registrar solo el ingreso o sumarlo a un plan de pileta en el mismo carrito. Tarifas: mayor $5.000; menor hasta 12 años inclusive y jubilado $2.500. Los convenios con beneficio sin cargo quedan registrados como exenciones. Cada cargo se vincula a la venta y no genera permisos ni QR de pileta. El acceso físico se confirma por separado desde Control de ingreso, únicamente después de verificar que la persona efectivamente pasa; los cobros pendientes y las exenciones quedan visibles para el operador.
 - **Permisos y QR**: cada persona recibe un permiso individual con fechas de vigencia calculadas automáticamente y un código QR verificable.
 - **Control de ingreso**: pantalla mobile-first para escanear el QR (usando la API `BarcodeDetector` del navegador) o buscar por DNI, con aviso de ingresos duplicados y bloqueo de permisos vencidos.
 - **Socios**: importación masiva desde CSV/Excel (con vista previa de nuevos/actualizados/errores), fecha de alta, categoría y búsqueda por número de socio o DNI.
@@ -21,7 +21,8 @@ Aplicación web para gestionar la temporada de pileta del Club Atlético Estudia
 | Rol | Descripción |
 |---|---|
 | `admin` | Administrador general: acceso completo (usuarios, planes, convenios, caja, configuración). |
-| `operador` | Operaciones diarias: ventas, ingreso, personas, socios y reportes. |
+| `operador` | Operaciones diarias: ventas, confirmación de ingresos al campo, ingreso a pileta, personas, socios y reportes. |
+| `guardavidas` | Control de ingresos a pileta y funciones habilitadas para ese perfil. |
 
 ## Stack técnico
 
@@ -73,7 +74,7 @@ El esquema vive en `db/schema.ts`. Ante cualquier cambio, generar una migración
 npx drizzle-kit generate --name <nombre_del_cambio>
 ```
 
-Netlify aplica las migraciones de `netlify/database/migrations/` automáticamente al desplegar.
+Las migraciones se almacenan en `netlify/database/migrations/`. El proyecto documenta la aplicación automática al desplegar mediante Netlify Database; antes de un despliegue que incorpore una migración nueva, verificar en el deploy log de Netlify que la migración haya sido aplicada correctamente. No ejecutar SQL manual en producción sin respaldo y procedimiento de recuperación.
 
 ### Datos de demostración
 
