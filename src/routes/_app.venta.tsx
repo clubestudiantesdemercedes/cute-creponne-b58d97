@@ -78,6 +78,19 @@ type CartItem = {
   isJubilado?: boolean
 }
 
+type FieldEntryCartItem = {
+  tempId: string
+  personId: number
+  fullName: string
+  dni: string
+  conventionId: number | null
+  conventionName?: string
+  isJubilado: boolean
+  amount: number
+  category: string
+  isExempt: boolean
+}
+
 type Step =
   | { name: 'elegir_tipo' }
   | { name: 'buscar_socio' }
@@ -101,6 +114,7 @@ type Step =
       sale: any
       items: any[]
       permits: any[]
+      fieldEntryCharges: any[]
       emailDeliveries: any[]
       emailQueueError: string | null
     }
@@ -109,6 +123,7 @@ function VentaRapida() {
   const { plans, prices, conventions } = Route.useLoaderData()
 
   const [cart, setCart] = useState<CartItem[]>([])
+  const [fieldEntryCart, setFieldEntryCart] = useState<FieldEntryCartItem[]>([])
 
   const [step, setStep] = useState<Step>({
     name: 'elegir_tipo',
@@ -140,6 +155,35 @@ function VentaRapida() {
     )
 
     return generic?.amount ?? 0
+  }
+
+  function addFieldEntryToCart(person: PersonData) {
+    if (person.conditionType !== 'no_socio' && person.conditionType !== 'convenio') return
+    const convention = conventions.find((item) => item.id === person.conventionId)
+    const isExempt = !!convention?.isFree
+    const age = ageYears(person.birthDate)
+    const isReduced = !!person.isJubilado || (age != null && age <= 12)
+    const amount = isExempt ? 0 : isReduced ? 2500 : 5000
+
+    setFieldEntryCart((current) => {
+      if (current.some((item) => item.personId === person.personId)) {
+        alert('El ingreso al campo de esta persona ya está en el carrito.')
+        return current
+      }
+      return [...current, {
+        tempId: crypto.randomUUID(),
+        personId: person.personId,
+        fullName: person.fullName,
+        dni: person.dni,
+        conventionId: person.conventionId,
+        conventionName: person.conventionName,
+        isJubilado: !!person.isJubilado,
+        amount,
+        category: isExempt ? 'convenio_exento' : person.isJubilado ? 'jubilado' : isReduced ? 'menor' : 'mayor',
+        isExempt,
+      }]
+    })
+    setStep({ name: 'elegir_tipo' })
   }
 
   function addToCart(
@@ -180,10 +224,10 @@ function VentaRapida() {
     setStep({ name: 'elegir_tipo' })
   }
 
-  const total = cart.reduce(
-    (acc, item) => acc + item.price,
-    0,
-  )
+  const total = cart.reduce((acc, item) => acc + item.price, 0) +
+    fieldEntryCart.reduce((acc, item) => acc + item.amount, 0)
+  const cartCount = cart.length + fieldEntryCart.length
+  const isFreeCart = total === 0
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -192,7 +236,7 @@ function VentaRapida() {
           Venta rápida
         </h1>
 
-        {cart.length > 0 &&
+        {cartCount > 0 &&
           step.name !== 'carrito' &&
           step.name !== 'confirmada' && (
             <button
@@ -201,8 +245,8 @@ function VentaRapida() {
               }
               className="text-sm font-semibold bg-blue-900 text-white px-4 py-2 rounded-lg"
             >
-              Ver carrito ({cart.length}) —{' '}
-              {cart.every((item) => item.isFree) ? 'Sin cargo' : formatARS(total)}
+              Ver carrito ({cartCount}) —{' '}
+              {isFreeCart ? 'Sin cargo' : formatARS(total)}
             </button>
           )}
       </div>
@@ -369,9 +413,12 @@ function VentaRapida() {
                   : {}),
             } as Step)
           }
-          onSelect={(planId) =>
+          onSelect={(planId, includeFieldEntry) => {
             addToCart(step.person, planId)
-          }
+            if (includeFieldEntry) addFieldEntryToCart(step.person)
+          }}
+          onAddFieldEntry={() => addFieldEntryToCart(step.person)}
+          canAddFieldEntry={step.person.conditionType === 'no_socio' || step.person.conditionType === 'convenio'}
           onToggleJubilado={(value) =>
             setStep({
               ...step,
@@ -387,7 +434,9 @@ function VentaRapida() {
       {step.name === 'carrito' && (
         <Carrito
           cart={cart}
+          fieldEntries={fieldEntryCart}
           total={total}
+          onRemoveFieldEntry={(id) => setFieldEntryCart((current) => current.filter((item) => item.tempId !== id))}
           onRemove={(id) =>
             setCart((current) =>
               current.filter(
@@ -402,6 +451,7 @@ function VentaRapida() {
             sale,
             items,
             permitsResult,
+            fieldEntryCharges,
             emailDeliveries,
             emailQueueError,
           ) =>
@@ -410,6 +460,7 @@ function VentaRapida() {
               sale,
               items,
               permits: permitsResult,
+              fieldEntryCharges,
               emailDeliveries,
               emailQueueError,
             })
@@ -422,10 +473,12 @@ function VentaRapida() {
           sale={step.sale}
           items={step.items}
           permits={step.permits}
+          fieldEntryCharges={step.fieldEntryCharges}
           initialEmailDeliveries={step.emailDeliveries}
           emailQueueError={step.emailQueueError}
           onNueva={() => {
             setCart([])
+            setFieldEntryCart([])
             setStep({ name: 'elegir_tipo' })
           }}
         />
@@ -1667,6 +1720,8 @@ function ElegirPlan({
   priceFor,
   onBack,
   onSelect,
+  onAddFieldEntry,
+  canAddFieldEntry,
   onToggleJubilado,
 }: {
   plans: Array<{
@@ -1683,7 +1738,9 @@ function ElegirPlan({
     conventionId: number | null,
   ) => number
   onBack: () => void
-  onSelect: (planId: number) => void
+  onSelect: (planId: number, includeFieldEntry: boolean) => void
+  onAddFieldEntry: () => void
+  canAddFieldEntry: boolean
   onToggleJubilado: (value: boolean) => void
 }) {
   const tariffType =
@@ -1693,6 +1750,7 @@ function ElegirPlan({
         ? 'deportista'
         : persona.conditionType
   const [queueEnd, setQueueEnd] = useState(null as string | null)
+  const [includeFieldEntry, setIncludeFieldEntry] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -1751,6 +1809,18 @@ function ElegirPlan({
           : ''}
       </p>
 
+      {canAddFieldEntry && (
+        <div className="mb-4 space-y-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
+          <label className="flex items-start gap-2 text-sm cursor-pointer">
+            <input type="checkbox" checked={includeFieldEntry} onChange={(e) => setIncludeFieldEntry(e.target.checked)} className="mt-0.5" />
+            <span><strong>Sumar ingreso al campo de deportes</strong><span className="block text-slate-600">Se cobrará junto con el plan. No genera permiso ni QR de pileta.</span></span>
+          </label>
+          <button type="button" onClick={onAddFieldEntry} className="w-full rounded-lg border border-blue-800 bg-white px-3 py-2 text-sm font-semibold text-blue-900">
+            Registrar solamente ingreso al campo
+          </button>
+        </div>
+      )}
+
       <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {plans
           .filter((p) => p.active)
@@ -1760,7 +1830,7 @@ function ElegirPlan({
             return (
               <li key={p.id}>
                 <button
-                  onClick={() => onSelect(p.id)}
+                  onClick={() => onSelect(p.id, includeFieldEntry)}
                   className="w-full text-left border border-slate-200 rounded-lg p-4 hover:border-blue-600 hover:bg-blue-50 transition-colors"
                 >
                   <p className="font-semibold">
@@ -1932,19 +2002,24 @@ const PAYMENT_METHODS: {
 
 function Carrito({
   cart,
+  fieldEntries,
   total,
+  onRemoveFieldEntry,
   onRemove,
   onAddMore,
   onConfirmed,
 }: {
   cart: CartItem[]
+  fieldEntries: FieldEntryCartItem[]
   total: number
+  onRemoveFieldEntry: (id: string) => void
   onRemove: (id: string) => void
   onAddMore: () => void
   onConfirmed: (
     sale: any,
     items: any[],
     permits: any[],
+    fieldEntryCharges: any[],
     emailDeliveries: any[],
     emailQueueError: string | null,
   ) => void
@@ -1962,7 +2037,7 @@ function Carrito({
     useState<string | null>(null)
 
   async function confirm() {
-    const isFreeSale = cart.length > 0 && cart.every((item) => item.isFree)
+    const isFreeSale = total === 0
     if (!isFreeSale && !receiptNumber.trim()) {
       setError('Ingresá el número del recibo manual antes de confirmar la venta.')
       return
@@ -1981,7 +2056,12 @@ function Carrito({
             planId: i.planId,
             isJubilado: !!i.isJubilado,
           })),
-          paymentMethod: cart.length > 0 && cart.every((item) => item.isFree) ? 'sin_cargo' : method as any,
+          fieldEntries: fieldEntries.map((item) => ({
+            personId: item.personId,
+            isJubilado: item.isJubilado,
+            conventionId: item.conventionId,
+          })),
+          paymentMethod: isFreeSale ? 'sin_cargo' : method as any,
           receiptNumber: isFreeSale ? null : receiptNumber.trim(),
         },
       })
@@ -1990,6 +2070,7 @@ function Carrito({
         result.sale,
         result.items,
         result.permits,
+        result.fieldEntryCharges ?? [],
         result.emailDeliveries ?? [],
         result.emailQueueError ?? null,
       )
@@ -2007,7 +2088,7 @@ function Carrito({
   return (
     <Card>
       <h2 className="font-bold text-lg mb-3">
-        {cart.length > 0 && cart.every((item) => item.isFree) ? 'Resumen del registro' : 'Resumen de la venta'}
+        {total === 0 ? 'Resumen del registro' : 'Resumen de la venta'}
       </h2>
 
       <ul className="divide-y divide-slate-100">
@@ -2050,10 +2131,20 @@ function Carrito({
           </li>
         ))}
 
-        {cart.length === 0 && (
-          <li className="py-4 text-slate-400 text-sm">
-            El carrito está vacío.
+        {fieldEntries.map((item) => (
+          <li key={item.tempId} className="py-3 flex items-center justify-between gap-2">
+            <div>
+              <p className="font-medium">{item.fullName}</p>
+              <p className="text-xs text-slate-500">Ingreso al campo de deportes · {item.category === 'convenio_exento' ? (item.conventionName || 'Convenio') : item.category === 'jubilado' ? 'Jubilado' : item.category === 'menor' ? 'Menor hasta 12 años' : 'Mayor'}</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="font-bold text-blue-900">{item.isExempt ? 'EXENTO' : formatARS(item.amount)}</span>
+              <button onClick={() => onRemoveFieldEntry(item.tempId)} className="text-red-500"><Trash2 className="w-4 h-4" /></button>
+            </div>
           </li>
+        ))}
+        {cart.length === 0 && fieldEntries.length === 0 && (
+          <li className="py-4 text-slate-400 text-sm">El carrito está vacío.</li>
         )}
       </ul>
 
@@ -2063,7 +2154,7 @@ function Carrito({
         </span>
 
         <span className={`font-bold text-xl ${total === 0 ? 'text-violet-700' : 'text-red-700'}`}>
-          {cart.length > 0 && cart.every((item) => item.isFree) ? 'SIN CARGO' : formatARS(total)}
+          {total === 0 ? 'SIN CARGO' : formatARS(total)}
         </span>
       </div>
 
@@ -2074,9 +2165,9 @@ function Carrito({
         + Agregar otra persona
       </button>
 
-      {cart.length > 0 && (
+      {(cart.length > 0 || fieldEntries.length > 0) && (
         <>
-          {cart.every((item) => item.isFree) ? <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50 px-3 py-3 text-sm text-violet-900"><p className="font-semibold">Registro sin cargo</p><p>Se generarán los permisos y códigos QR. Esta operación no genera un cobro ni movimiento de caja.</p></div> : <>
+          {total === 0 ? <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50 px-3 py-3 text-sm text-violet-900"><p className="font-semibold">Registro sin cargo</p><p>Se registrarán las exenciones y, si corresponde, los permisos de pileta. Esta operación no genera un cobro ni movimiento de caja.</p></div> : <>
           <label className="block text-sm font-medium text-slate-700 mb-1">
             Método de pago
           </label>
@@ -2125,7 +2216,7 @@ function Carrito({
           >
             {loading
               ? 'Confirmando...'
-              : cart.every((item) => item.isFree) ? 'CONFIRMAR REGISTRO' : 'CONFIRMAR VENTA'}
+              : total === 0 ? 'CONFIRMAR REGISTRO' : 'CONFIRMAR VENTA'}
           </button>
         </>
       )}
@@ -2216,6 +2307,7 @@ function VentaConfirmada({
   sale,
   items,
   permits,
+  fieldEntryCharges,
   initialEmailDeliveries,
   emailQueueError,
   onNueva,
@@ -2223,6 +2315,7 @@ function VentaConfirmada({
   sale: any
   items: any[]
   permits: any[]
+  fieldEntryCharges: any[]
   initialEmailDeliveries: any[]
   emailQueueError: string | null
   onNueva: () => void
@@ -2345,6 +2438,15 @@ function VentaConfirmada({
         )}
       </Card>
 
+
+      {fieldEntryCharges.map((charge) => (
+        <Card key={charge.id}>
+          <p className="font-semibold">{charge.person?.firstName} {charge.person?.lastName}</p>
+          <p className="text-sm text-slate-600">Ingreso al campo de deportes — {charge.category === 'convenio_exento' ? 'Exento por convenio' : charge.category === 'jubilado' ? 'Jubilado' : charge.category === 'menor' ? 'Menor hasta 12 años' : 'Mayor'}</p>
+          <p className="font-bold text-blue-900">{charge.amount === 0 ? 'SIN CARGO' : formatARS(charge.amount)}</p>
+          <p className="text-xs text-emerald-700 font-semibold">INGRESO REGISTRADO</p>
+        </Card>
+      ))}
 
       {items.map((item) => {
         const permit = permits.find(
