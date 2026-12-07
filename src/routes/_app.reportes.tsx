@@ -565,7 +565,7 @@ function ReportesPage() {
                 <th className="py-2">Hora</th>
                 <th className="py-2">Persona</th>
                 <th className="py-2">Tipo</th>
-                <th className="py-2">Plan</th>
+                <th className="py-2">Plan / detalle</th>
                 <th className="py-2">Método</th>
               </tr>
             </thead>
@@ -583,7 +583,11 @@ function ReportesPage() {
                         ? 'Campo de deportes'
                         : e.entry.entryType}
                   </td>
-                  <td className="py-2">{e.plan?.name ?? '—'}</td>
+                  <td className="py-2">
+                    {e.fieldEntryCharge
+                      ? `Ingreso al campo · ${e.fieldEntryCharge.amount === 0 ? 'Exento' : formatARS(e.fieldEntryCharge.amount)}${e.fieldEntryCharge.conventionName ? ` · ${e.fieldEntryCharge.conventionName}` : ''}`
+                      : e.plan?.name ?? '—'}
+                  </td>
                   <td className="py-2 capitalize">{e.entry.method}</td>
                 </tr>
               ))}
