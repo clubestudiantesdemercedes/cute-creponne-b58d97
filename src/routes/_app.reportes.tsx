@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { Download, Search } from 'lucide-react'
-import { listSales, getSaleDetail, voidSale } from '@/server/sales.functions'
+import { listSales, getSaleDetail, voidSale, correctSalePaymentMethod } from '@/server/sales.functions'
 import { processSaleEmailDeliveries } from '@/server/sale-email.functions'
 import { getCurrentUser } from '@/server/auth.functions'
 import { listEntries } from '@/server/entries.functions'
@@ -67,6 +67,10 @@ function ReportesPage() {
   const [voidReason, setVoidReason] = useState('error_importe')
   const [voidNotes, setVoidNotes] = useState('')
   const [voidBusy, setVoidBusy] = useState(false)
+  const [correctingSaleId, setCorrectingSaleId] = useState<number | null>(null)
+  const [correctionMethod, setCorrectionMethod] = useState('tarjeta')
+  const [correctionReason, setCorrectionReason] = useState('')
+  const [correctionBusy, setCorrectionBusy] = useState(false)
   const [emailBusySaleId, setEmailBusySaleId] = useState<number | null>(null)
   const [emailNotice, setEmailNotice] = useState<string | null>(null)
 
@@ -145,6 +149,47 @@ function ReportesPage() {
     } finally {
       setVoidBusy(false)
     }
+  }
+
+  async function confirmPaymentMethodCorrection() {
+    if (correctingSaleId == null) return
+    if (correctionReason.trim().length < 5) {
+      setError('Indicá el motivo de la corrección (al menos 5 caracteres).')
+      return
+    }
+    setCorrectionBusy(true)
+    setError(null)
+    try {
+      await correctSalePaymentMethod({
+        data: {
+          saleId: correctingSaleId,
+          paymentMethod: correctionMethod as 'efectivo' | 'transferencia' | 'mercadopago' | 'tarjeta' | 'otro',
+          reason: correctionReason.trim(),
+        },
+      })
+      const [updatedSales, detail] = await Promise.all([
+        listSales({ data: { dateFrom, dateTo } }),
+        getSaleDetail({ data: { saleId: correctingSaleId } }),
+      ])
+      setSales(updatedSales)
+      setSaleDetail(detail)
+      setCorrectingSaleId(null)
+      setCorrectionReason('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No se pudo corregir el medio de pago.')
+    } finally {
+      setCorrectionBusy(false)
+    }
+  }
+
+  function labelPaymentMethod(method: string) {
+    if (method === 'efectivo') return 'Efectivo'
+    if (method === 'transferencia') return 'Transferencia'
+    if (method === 'mercadopago') return 'Mercado Pago / QR'
+    if (method === 'tarjeta') return 'Tarjeta / POSNET'
+    if (method === 'otro') return 'Otro'
+    if (method === 'sin_cargo') return 'Sin cargo'
+    return method
   }
 
   function labelCondition(c: string) {
@@ -401,7 +446,29 @@ function ReportesPage() {
                                 </button>
                               )}
                               {s.cashClosed && <span className="text-xs font-semibold text-slate-500">Caja cerrada: no se puede anular</span>}
+                              {saleDetail.sale.status !== 'anulada' && (initial.user?.role === 'admin' || saleDetail.sale.createdByUserId === initial.user?.userId) && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setCorrectingSaleId(s.id); setCorrectionMethod(saleDetail.sale.paymentMethod === 'tarjeta' ? 'efectivo' : 'tarjeta'); setCorrectionReason('') }}
+                                  className="rounded-lg border border-blue-800 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50"
+                                >
+                                  Corregir medio de pago
+                                </button>
+                              )}
                               {saleDetail.sale.status === 'anulada' && <span className="text-xs font-semibold text-red-700">Venta anulada</span>}
+                            </div>
+                            <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm">
+                              <p><strong>Medio de pago actual:</strong> {labelPaymentMethod(saleDetail.sale.paymentMethod)}</p>
+                              {saleDetail.paymentMethodCorrections?.length > 0 && (
+                                <div className="mt-2 space-y-1">
+                                  <p className="text-xs font-semibold uppercase text-slate-600">Historial de correcciones</p>
+                                  {saleDetail.paymentMethodCorrections.map((entry: any) => (
+                                    <p key={entry.log.id} className="text-xs text-slate-600">
+                                      {formatDateTimeAR(entry.log.createdAt)} · {entry.userName ?? 'Usuario'}: {labelPaymentMethod(entry.log.details?.previousPaymentMethod ?? '')} → {labelPaymentMethod(entry.log.details?.newPaymentMethod ?? '')}. Motivo: {entry.log.details?.reason ?? '—'}
+                                    </p>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                             {saleDetail.sale.status === 'anulada' && (
                               <p className="text-xs text-slate-600">
@@ -525,6 +592,33 @@ function ReportesPage() {
               )}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {correctingSaleId != null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Corregir medio de pago</h3>
+            <p className="text-sm text-slate-600">Se conservarán la venta, la fecha, el importe, el recibo, las personas y los permisos. Solo se corregirá el medio de pago y quedará registrado quién realizó el cambio.</p>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Medio de pago correcto</span>
+              <select value={correctionMethod} onChange={(e) => setCorrectionMethod(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2">
+                <option value="efectivo">Efectivo</option>
+                <option value="tarjeta">Tarjeta / POSNET</option>
+                <option value="mercadopago">Mercado Pago / QR</option>
+                <option value="transferencia">Transferencia</option>
+                <option value="otro">Otro</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="mb-1 block font-medium text-slate-700">Motivo (obligatorio)</span>
+              <textarea value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} rows={3} maxLength={1000} className="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Ej.: Se cobró con POSNET, pero se registró como efectivo." />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={correctionBusy} onClick={() => setCorrectingSaleId(null)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Cancelar</button>
+              <button type="button" disabled={correctionBusy || correctionReason.trim().length < 5} onClick={confirmPaymentMethodCorrection} className="rounded-lg bg-blue-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{correctionBusy ? 'Guardando...' : 'Confirmar corrección'}</button>
+            </div>
+          </div>
         </div>
       )}
 
