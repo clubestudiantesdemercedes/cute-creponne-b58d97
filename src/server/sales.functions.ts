@@ -607,6 +607,16 @@ export const getSaleDetail = createServerFn({ method: 'GET' })
 
     const paymentRows = await db.select().from(payments).where(eq(payments.saleId, sale.id))
     const emailDeliveries = await db.select().from(saleEmailDeliveries).where(eq(saleEmailDeliveries.saleId, sale.id)).orderBy(saleEmailDeliveries.id)
+    const paymentMethodCorrections = await db
+      .select({ log: auditLogs, userName: users.fullName })
+      .from(auditLogs)
+      .leftJoin(users, eq(auditLogs.userId, users.id))
+      .where(and(
+        eq(auditLogs.entityType, 'sale'),
+        eq(auditLogs.entityId, String(sale.id)),
+        eq(auditLogs.action, 'corregir_medio_pago'),
+      ))
+      .orderBy(desc(auditLogs.createdAt))
     const [creator] = await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, sale.createdByUserId))
     const [voider] = sale.voidedByUserId
       ? await db.select({ fullName: users.fullName }).from(users).where(eq(users.id, sale.voidedByUserId))
@@ -618,9 +628,73 @@ export const getSaleDetail = createServerFn({ method: 'GET' })
       fieldEntryCharges: fieldChargeRows,
       payments: paymentRows,
       emailDeliveries,
+      paymentMethodCorrections,
       createdByName: creator?.fullName ?? 'Usuario',
       voidedByName: voider?.fullName ?? null,
     }
+  })
+
+// ============================================================
+// CORREGIR MEDIO DE PAGO
+// ============================================================
+
+export const correctSalePaymentMethod = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({
+    saleId: z.number().int().positive(),
+    paymentMethod: z.enum(['efectivo', 'transferencia', 'mercadopago', 'tarjeta', 'otro']),
+    reason: z.string().trim().min(5, 'Indicá el motivo de la corrección.').max(1000),
+  }))
+  .handler(async ({ data }) => {
+    const user = await requireUser()
+    if (user.role !== 'admin' && user.role !== 'operador') {
+      throw new Error('No tenés permisos para corregir medios de pago.')
+    }
+
+    await db.transaction(async (tx) => {
+      const [sale] = await tx.select().from(sales).where(eq(sales.id, data.saleId))
+      if (!sale) throw new Error('La venta no existe.')
+      if (sale.status === 'anulada') throw new Error('No se puede corregir una venta anulada.')
+      if (sale.totalAmount <= 0 || sale.paymentMethod === 'sin_cargo') {
+        throw new Error('Esta venta no tiene un pago que pueda corregirse.')
+      }
+      if (user.role !== 'admin' && sale.createdByUserId !== user.userId) {
+        throw new Error('Solo podés corregir el medio de pago de las ventas que registraste.')
+      }
+      if (sale.paymentMethod === data.paymentMethod) {
+        throw new Error('La venta ya tiene seleccionado ese medio de pago.')
+      }
+
+      const confirmedPayments = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.saleId, sale.id), eq(payments.status, 'confirmado')))
+      if (confirmedPayments.length === 0) {
+        throw new Error('No se encontró un pago confirmado para esta venta.')
+      }
+
+      await tx.update(sales)
+        .set({ paymentMethod: data.paymentMethod })
+        .where(eq(sales.id, sale.id))
+      await tx.update(payments)
+        .set({ method: data.paymentMethod })
+        .where(and(eq(payments.saleId, sale.id), eq(payments.status, 'confirmado')))
+
+      await tx.insert(auditLogs).values({
+        userId: user.userId,
+        action: 'corregir_medio_pago',
+        entityType: 'sale',
+        entityId: String(sale.id),
+        details: {
+          saleNumber: sale.saleNumber,
+          amount: sale.totalAmount,
+          previousPaymentMethod: sale.paymentMethod,
+          newPaymentMethod: data.paymentMethod,
+          reason: data.reason.trim(),
+        },
+      })
+    })
+
+    return { ok: true }
   })
 
 // ============================================================
