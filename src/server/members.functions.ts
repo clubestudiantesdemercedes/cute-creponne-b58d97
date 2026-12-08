@@ -2,7 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import { eq, and } from 'drizzle-orm'
 import { db } from './db.server'
-import { people, members, conventionBeneficiaries, conventions } from '../../db/schema'
+import { people, members, conventionBeneficiaries, conventions, auditLogs } from '../../db/schema'
 import { requireUser } from './auth.server'
 
 const ImportRow = z.object({
@@ -179,6 +179,142 @@ function parseCsv(text: string): string[][] {
   }
   return rows.filter((r) => r.some((v) => v.trim() !== ''))
 }
+
+
+
+// ============================================================
+// ACTUALIZACIÓN EXCEPCIONAL DE FECHAS DE NACIMIENTO (SOLO ADMIN)
+// No crea personas ni socios y solo modifica people.birth_date.
+// ============================================================
+
+type BirthDateImportRow = {
+  dni: string
+  birthDate: string
+  firstName: string
+  lastName: string
+  currentBirthDate: string | null
+  status: 'actualizar' | 'sin_cambios' | 'fecha_vacia' | 'no_encontrado' | 'error'
+  message: string
+}
+
+function normalizeImportBirthDate(value: string | null | undefined): string | null {
+  if (!value?.trim()) return null
+  const raw = value.trim()
+  // Número de serie de Excel (sistema de fechas 1900).
+  if (/^\d{1,5}(?:\.0+)?$/.test(raw)) {
+    const serial = Number(raw)
+    if (serial < 1 || serial > 100000) return null
+    const date = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000)
+    return date.toISOString().slice(0, 10)
+  }
+  return normalizeBirthDate(raw)
+}
+
+function isValidBirthDate(value: string): boolean {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return false
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+  const today = new Date()
+  const todayIso = today.toISOString().slice(0, 10)
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    year >= 1900 &&
+    value <= todayIso
+}
+
+async function buildBirthDateImportPreview(csv: string): Promise<BirthDateImportRow[]> {
+  const rows = parseCsv(csv)
+  if (rows.length < 2) throw new Error('El archivo debe incluir encabezados y al menos una fila.')
+  const headers = rows[0].map(slug)
+  const dniIndex = headers.findIndex((h) => ['dni', 'documento', 'numerodocumento'].includes(h))
+  const birthIndex = headers.findIndex((h) => ['fechanacimiento', 'nacimiento', 'fechanac', 'birthdate'].includes(h))
+  if (dniIndex < 0 || birthIndex < 0) {
+    throw new Error('No se encontraron las columnas requeridas. Usá los encabezados DNI y Fecha nacimiento.')
+  }
+
+  const allMembers = await db
+    .select({ dni: people.dni, firstName: people.firstName, lastName: people.lastName, birthDate: people.birthDate })
+    .from(members)
+    .innerJoin(people, eq(members.personId, people.id))
+  const byDni = new Map(allMembers.map((person) => [normalizeDni(person.dni), person]))
+  const seen = new Set<string>()
+
+  return rows.slice(1).map((raw): BirthDateImportRow => {
+    const dniRaw = raw[dniIndex]?.trim() ?? ''
+    const dni = normalizeDni(dniRaw)
+    const dateRaw = raw[birthIndex]?.trim() ?? ''
+    if (!dni || dni.length < 6) {
+      return { dni: dniRaw, birthDate: dateRaw, firstName: '', lastName: '', currentBirthDate: null, status: 'error', message: 'DNI vacío o inválido.' }
+    }
+    if (seen.has(dni)) {
+      return { dni, birthDate: dateRaw, firstName: '', lastName: '', currentBirthDate: null, status: 'error', message: 'DNI repetido en el archivo.' }
+    }
+    seen.add(dni)
+    const person = byDni.get(dni)
+    if (!person) {
+      return { dni, birthDate: dateRaw, firstName: '', lastName: '', currentBirthDate: null, status: 'no_encontrado', message: 'No se encontró un socio con ese DNI.' }
+    }
+    if (!dateRaw) {
+      return { dni, birthDate: '', firstName: person.firstName, lastName: person.lastName, currentBirthDate: person.birthDate, status: 'fecha_vacia', message: 'Sin fecha: se omite, no se modifica.' }
+    }
+    const normalized = normalizeImportBirthDate(dateRaw)
+    if (!normalized || !isValidBirthDate(normalized)) {
+      return { dni, birthDate: dateRaw, firstName: person.firstName, lastName: person.lastName, currentBirthDate: person.birthDate, status: 'error', message: 'Fecha inválida o posterior a hoy.' }
+    }
+    return {
+      dni, birthDate: normalized, firstName: person.firstName, lastName: person.lastName,
+      currentBirthDate: person.birthDate,
+      status: person.birthDate === normalized ? 'sin_cambios' : 'actualizar',
+      message: person.birthDate === normalized ? 'La fecha ya coincide.' : 'Se actualizará únicamente la fecha de nacimiento.',
+    }
+  })
+}
+
+export const previewBirthDateUpdate = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({ csv: z.string().min(1).max(5_000_000) }))
+  .handler(async ({ data }) => {
+    await requireUser(['admin'])
+    const rows = await buildBirthDateImportPreview(data.csv)
+    return {
+      rows,
+      updateCount: rows.filter((row) => row.status === 'actualizar').length,
+      unchangedCount: rows.filter((row) => row.status === 'sin_cambios').length,
+      emptyCount: rows.filter((row) => row.status === 'fecha_vacia').length,
+      notFoundCount: rows.filter((row) => row.status === 'no_encontrado').length,
+      errorCount: rows.filter((row) => row.status === 'error').length,
+    }
+  })
+
+export const confirmBirthDateUpdate = createServerFn({ method: 'POST' })
+  .inputValidator(z.object({ csv: z.string().min(1).max(5_000_000) }))
+  .handler(async ({ data }) => {
+    const user = await requireUser(['admin'])
+    const rows = await buildBirthDateImportPreview(data.csv)
+    const errors = rows.filter((row) => row.status === 'error')
+    if (errors.length) throw new Error('El archivo contiene fechas o DNI inválidos. Corregilos antes de confirmar.')
+    const toUpdate = rows.filter((row) => row.status === 'actualizar')
+
+    await db.transaction(async (tx) => {
+      for (const row of toUpdate) {
+        const [person] = await tx.select({ id: people.id, birthDate: people.birthDate })
+          .from(people).where(eq(people.dni, row.dni))
+        if (!person) throw new Error(`El socio con DNI ${row.dni} ya no existe. No se completó la operación.`)
+        if (person.birthDate === row.birthDate) continue
+        await tx.update(people).set({ birthDate: row.birthDate, updatedAt: new Date() })
+          .where(eq(people.id, person.id))
+        await tx.insert(auditLogs).values({
+          userId: user.userId,
+          action: 'actualizar_fecha_nacimiento_masiva',
+          entityType: 'person',
+          entityId: String(person.id),
+          details: { dni: row.dni, previousBirthDate: person.birthDate, newBirthDate: row.birthDate, source: 'admin_config_csv' },
+        })
+      }
+    })
+    return { updated: toUpdate.length, skipped: rows.length - toUpdate.length }
+  })
 
 export const previewMembersImport = createServerFn({ method: 'POST' })
   .inputValidator((data: { csv: string }) => data)
