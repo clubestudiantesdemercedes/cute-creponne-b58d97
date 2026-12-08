@@ -19,7 +19,11 @@ function ConfigPage() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'already'>('idle')
   const [resetStatus, setResetStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [resetMessage, setResetMessage] = useState('')
-  const [birthCsv, setBirthCsv] = useState('')\n  const [birthFileName, setBirthFileName] = useState('')\n  const [birthPreview, setBirthPreview] = useState<Awaited<ReturnType<typeof previewBirthDateUpdate>> | null>(null)\n  const [birthStatus, setBirthStatus] = useState('')\n  const [birthLoading, setBirthLoading] = useState(false)
+  const [birthCsv, setBirthCsv] = useState('')
+  const [birthFileName, setBirthFileName] = useState('')
+  const [birthPreview, setBirthPreview] = useState<Awaited<ReturnType<typeof previewBirthDateUpdate>> | null>(null)
+  const [birthStatus, setBirthStatus] = useState('')
+  const [birthLoading, setBirthLoading] = useState(false)
 
   async function loadBirthDateFile(file?: File) {
     if (!file) return
