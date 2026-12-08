@@ -1,8 +1,10 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Settings, Database, CheckCircle2, RotateCcw, AlertTriangle } from 'lucide-react'
+import { Settings, Database, CheckCircle2, RotateCcw, AlertTriangle, FileSpreadsheet, ShieldCheck } from 'lucide-react'
 import { seedDemoData } from '@/server/seed.functions'
 import { resetTestEnvironment } from '@/server/reset.functions'
+import { getCurrentUser } from '@/server/auth.functions'
+import { previewBirthDateUpdate, confirmBirthDateUpdate } from '@/server/members.functions'
 
 export const Route = createFileRoute('/_app/config')({
   component: ConfigPage,
@@ -11,7 +13,56 @@ export const Route = createFileRoute('/_app/config')({
 function ConfigPage() {
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'already'>('idle')
   const [resetStatus, setResetStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
-  const [resetMessage, setResetMessage] = useState('')
+  const [resetMessage, setResetMessage] = useState('')\n  const [birthCsv, setBirthCsv] = useState('')\n  const [birthFileName, setBirthFileName] = useState('')\n  const [birthPreview, setBirthPreview] = useState<Awaited<ReturnType<typeof previewBirthDateUpdate>> | null>(null)\n  const [birthStatus, setBirthStatus] = useState('')\n  const [birthLoading, setBirthLoading] = useState(false)
+
+  async function loadBirthDateFile(file?: File) {
+    if (!file) return
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setBirthStatus('El archivo debe estar guardado en formato CSV.')
+      return
+    }
+    const content = await file.text()
+    setBirthCsv(content)
+    setBirthFileName(file.name)
+    setBirthPreview(null)
+    setBirthStatus('')
+  }
+
+  async function runBirthDatePreview() {
+    if (!birthCsv) return
+    setBirthLoading(true)
+    setBirthStatus('')
+    try {
+      const result = await previewBirthDateUpdate({ data: { csv: birthCsv } })
+      setBirthPreview(result)
+      setBirthStatus('Vista previa generada. Revisá los resultados antes de confirmar.')
+    } catch (error) {
+      setBirthStatus(error instanceof Error ? error.message : 'No se pudo analizar el archivo.')
+    } finally {
+      setBirthLoading(false)
+    }
+  }
+
+  async function runBirthDateUpdate() {
+    if (!birthCsv || !birthPreview || birthPreview.updateCount === 0) return
+    const confirmed = window.confirm(
+      `Se actualizarán exclusivamente las fechas de nacimiento de ${birthPreview.updateCount} socios existentes. No se modificarán otros datos. ¿Querés continuar?`,
+    )
+    if (!confirmed) return
+    setBirthLoading(true)
+    setBirthStatus('')
+    try {
+      const result = await confirmBirthDateUpdate({ data: { csv: birthCsv } })
+      setBirthStatus(`Actualización completada: ${result.updated} fechas modificadas. ${result.skipped} filas omitidas.`)
+      setBirthPreview(null)
+      setBirthCsv('')
+      setBirthFileName('')
+    } catch (error) {
+      setBirthStatus(error instanceof Error ? error.message : 'No se pudo completar la actualización.')
+    } finally {
+      setBirthLoading(false)
+    }
+  }
 
   async function runSeed() {
     setStatus('loading')
@@ -58,6 +109,74 @@ function ConfigPage() {
       <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
         <Settings className="w-6 h-6" /> Configuración
       </h1>
+
+      <div className="bg-white rounded-xl shadow-sm p-5 space-y-3 border border-blue-200">
+        <h2 className="font-semibold flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-blue-800" /> Herramientas de administración
+        </h2>
+        <div className="space-y-2">
+          <h3 className="font-medium flex items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4" /> Actualización excepcional de fechas de nacimiento
+          </h3>
+          <p className="text-sm text-slate-600">
+            Herramienta temporal para completar fechas de nacimiento de socios existentes. Subí un CSV con dos columnas: DNI y Fecha nacimiento. La búsqueda se realiza por DNI.
+          </p>
+          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-900">
+            Solo se modifica la fecha de nacimiento. No crea socios ni altera nombres, DNI, número de socio, categoría, estado, contacto ni fecha de alta. Las fechas vacías se omiten.
+          </div>
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => loadBirthDateFile(event.target.files?.[0])}
+            className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:font-medium"
+          />
+          {birthFileName && <p className="text-xs text-slate-500">Archivo: {birthFileName}</p>}
+          <button
+            onClick={runBirthDatePreview}
+            disabled={!birthCsv || birthLoading}
+            className="bg-blue-900 disabled:opacity-50 text-white font-semibold px-4 py-2.5 rounded-lg text-sm"
+          >
+            {birthLoading ? 'Procesando...' : 'Analizar archivo y mostrar vista previa'}
+          </button>
+          {birthStatus && <p className="text-sm text-slate-700" role="status">{birthStatus}</p>}
+          {birthPreview && (
+            <div className="space-y-3 pt-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+                <div className="rounded-lg bg-emerald-50 p-2"><p className="text-xl font-bold text-emerald-800">{birthPreview.updateCount}</p><p className="text-xs text-emerald-800">A actualizar</p></div>
+                <div className="rounded-lg bg-slate-100 p-2"><p className="text-xl font-bold">{birthPreview.unchangedCount}</p><p className="text-xs">Sin cambios</p></div>
+                <div className="rounded-lg bg-slate-100 p-2"><p className="text-xl font-bold">{birthPreview.emptyCount}</p><p className="text-xs">Fecha vacía</p></div>
+                <div className="rounded-lg bg-amber-50 p-2"><p className="text-xl font-bold text-amber-800">{birthPreview.notFoundCount}</p><p className="text-xs text-amber-800">No encontrados</p></div>
+                <div className="rounded-lg bg-red-50 p-2"><p className="text-xl font-bold text-red-800">{birthPreview.errorCount}</p><p className="text-xs text-red-800">Errores</p></div>
+              </div>
+              <div className="max-h-80 overflow-auto border rounded-lg">
+                <table className="w-full text-xs text-left">
+                  <thead className="sticky top-0 bg-slate-100"><tr><th className="p-2">DNI</th><th className="p-2">Socio</th><th className="p-2">Fecha actual</th><th className="p-2">Nueva fecha</th><th className="p-2">Resultado</th></tr></thead>
+                  <tbody>
+                    {birthPreview.rows.map((row, index) => (
+                      <tr key={index} className="border-t">
+                        <td className="p-2 whitespace-nowrap">{row.dni}</td>
+                        <td className="p-2">{row.lastName} {row.firstName}</td>
+                        <td className="p-2 whitespace-nowrap">{row.currentBirthDate || '—'}</td>
+                        <td className="p-2 whitespace-nowrap">{row.birthDate || '—'}</td>
+                        <td className="p-2">{row.message}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                onClick={runBirthDateUpdate}
+                disabled={birthLoading || birthPreview.updateCount === 0 || birthPreview.errorCount > 0}
+                className="bg-emerald-700 disabled:opacity-50 text-white font-semibold px-4 py-2.5 rounded-lg text-sm"
+              >
+                Confirmar actualización de {birthPreview.updateCount} fechas
+              </button>
+              {birthPreview.errorCount > 0 && <p className="text-xs text-red-700">Corregí los errores del archivo antes de confirmar. Los DNI no encontrados y las fechas vacías se omiten.</p>}
+            </div>
+          )}
+          <p className="text-xs text-slate-500">Formato recomendado: CSV UTF-8. Se admiten fechas DD/MM/AAAA, AAAA-MM-DD y fechas seriales de Excel.</p>
+        </div>
+      </div>
 
       <div className="bg-white rounded-xl shadow-sm p-5 space-y-2">
         <h2 className="font-semibold">Club</h2>
