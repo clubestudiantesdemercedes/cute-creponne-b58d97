@@ -7,6 +7,11 @@ import { getCurrentUser } from '@/server/auth.functions'
 import { previewBirthDateUpdate, confirmBirthDateUpdate } from '@/server/members.functions'
 
 export const Route = createFileRoute('/_app/config')({
+  beforeLoad: async () => {
+    const user = await getCurrentUser()
+    if (!user) throw redirect({ to: '/login' })
+    if (user.role !== 'admin') throw redirect({ to: '/' })
+  },
   component: ConfigPage,
 })
 
