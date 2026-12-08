@@ -14,6 +14,7 @@ Aplicación web para gestionar la temporada de pileta del Club Atlético Estudia
 - **Convenios**: administración de convenios con empresas, sindicatos o instituciones, y sus beneficiarios y tarifas propias.
 - **Planes y tarifas**: configuración de planes (diario, semanal, mensual, temporada) y tarifas por tipo de condición, sin precios fijos en el código.
 - **Anulación de ventas**: motivo clasificado, notas opcionales, registro de quién anuló y cuándo; se anulan pagos y permisos asociados.
+- **Corrección del medio de pago**: desde el detalle de una venta no anulada, administración o el operador que la registró puede corregir el medio de pago de cualquier fecha (efectivo, tarjeta/POSNET, Mercado Pago/QR, transferencia u otro). Se actualizan la venta y sus pagos confirmados sin modificar importe, fecha, recibo, personas ni permisos; se exige un motivo y queda un historial auditable con usuario, fecha y medios anterior/nuevo.
 - **Reportes y exportación**: ventas, ingresos, convenios y vencimientos de permisos, exportables a CSV.
 - **Cierre de caja**: totales diarios por método de pago, con cierre definitivo habilitado solo para administradores.
 - **PWA**: instalable en el dispositivo (pantalla de inicio), con service worker, página offline y aviso de actualizaciones.
