@@ -343,6 +343,14 @@ export const listExpiringPermits = createServerFn({
       plan: serializePlan(r.plan),
       daysUntil: days,
     }
+  }).sort((a, b) => {
+    const byExpiration = a.permit.endDate.localeCompare(b.permit.endDate)
+    if (byExpiration !== 0) return byExpiration
+
+    const byLastName = a.person.lastName.localeCompare(b.person.lastName, 'es', { sensitivity: 'base' })
+    if (byLastName !== 0) return byLastName
+
+    return a.person.firstName.localeCompare(b.person.firstName, 'es', { sensitivity: 'base' })
   })
 
   return {
