@@ -19,6 +19,7 @@ import {
   conventions,
   conventionBeneficiaries,
 } from '../../db/schema'
+import { getSportsParentPlanConfig } from './sports-parent.functions'
 import { requireUser } from './auth.server'
 import {
   computePermitDates,
@@ -39,6 +40,7 @@ const SaleItemInput = z.object({
   conventionId: z.number().optional().nullable(),
   planId: z.number(),
   isJubilado: z.boolean().optional().default(false),
+  isSportsParent: z.boolean().optional().default(false),
 })
 
 const CreateSaleInput = z.object({
@@ -300,17 +302,38 @@ export const createSale = createServerFn({ method: 'POST' })
       originalUnitPrice: number
       familyDiscountPercent: number
       unitPrice: number
+      isSportsParent: boolean
     }> = []
+
+    const sportsParentItems = data.items.filter((item) => item.isSportsParent)
+    const sportsParentConfig = sportsParentItems.length ? await getSportsParentPlanConfig() : null
+    if (sportsParentItems.length && (!sportsParentConfig?.enabled || !sportsParentConfig.available || !sportsParentConfig.dailyPlan)) {
+      throw new Error('El Plan Padre deportista no está habilitado o el Pase diario no está configurado correctamente.')
+    }
 
     for (const item of data.items) {
       if (!planById.has(item.planId)) throw new Error('Plan inválido.')
-      const { conditionType, unitPrice } = await resolveSaleUnitPrice({
+      let resolved: { conditionType: PriceCondition; unitPrice: number }
+      if (item.isSportsParent) {
+        if (item.conditionType !== 'no_socio' || item.conventionId || item.isJubilado || item.planId !== sportsParentConfig!.dailyPlan!.planId) {
+          throw new Error('El beneficio Padre deportista solo permite vender el Pase diario a una persona no socia, sin convenio.')
+        }
+        const [person] = await db.select().from(people).where(eq(people.id, item.personId))
+        const [member] = await db.select().from(members).where(eq(members.personId, item.personId))
+        if (!person || person.status !== 'activo' || member) {
+          throw new Error('El beneficio Padre deportista solo corresponde a personas no socias activas.')
+        }
+        resolved = { conditionType: 'no_socio', unitPrice: sportsParentConfig!.dailyPlan!.price }
+      } else {
+        resolved = await resolveSaleUnitPrice({
         personId: item.personId,
         conditionType: item.conditionType,
         conventionId: item.conventionId ?? null,
         planId: item.planId,
         isJubilado: item.isJubilado ?? false,
-      })
+        })
+      }
+      const { conditionType, unitPrice } = resolved
       if (unitPrice < 0 || (unitPrice === 0 && conditionType !== 'convenio')) {
         throw new Error('No se puede registrar la venta: hay una tarifa inválida. Revisá Planes y tarifas.')
       }
@@ -322,12 +345,16 @@ export const createSale = createServerFn({ method: 'POST' })
         originalUnitPrice: unitPrice,
         familyDiscountPercent: 0,
         unitPrice,
+        isSportsParent: !!item.isSportsParent,
       })
     }
 
-    if (data.applyFamilyDiscount && resolvedItems.length >= 3) {
-      const discountOrder = resolvedItems
-        .map((item, index) => ({ index, price: item.originalUnitPrice }))
+    const discountEligibleItems = resolvedItems
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => !item.isSportsParent)
+    if (data.applyFamilyDiscount && discountEligibleItems.length >= 3) {
+      const discountOrder = discountEligibleItems
+        .map(({ item, index }) => ({ index, price: item.originalUnitPrice }))
         .sort((a, b) => b.price - a.price || a.index - b.index)
 
       discountOrder.forEach(({ index }, position) => {
@@ -442,6 +469,7 @@ export const createSale = createServerFn({ method: 'POST' })
           fieldEntryExemptions: insertedFieldCharges.filter((row) => row.amount === 0).length,
           familyDiscountApplied: data.applyFamilyDiscount && resolvedItems.some((item) => item.familyDiscountPercent > 0),
           familyDiscountTotal: resolvedItems.reduce((sum, item) => sum + item.originalUnitPrice - item.unitPrice, 0),
+          sportsParentItemCount: resolvedItems.filter((item) => item.isSportsParent).length,
         },
       })
 
