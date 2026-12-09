@@ -169,6 +169,7 @@ export const saleItems = pgTable('sale_items', {
   saleId: integer('sale_id').notNull().references(() => sales.id),
   personId: integer('person_id').notNull().references(() => people.id),
   conditionType: text('condition_type').notNull(), // socio | deportista | no_socio | convenio
+  isSportsParent: boolean('is_sports_parent').notNull().default(false),
   conventionId: integer('convention_id').references(() => conventions.id),
   planId: integer('plan_id').notNull().references(() => plans.id),
   originalUnitPrice: integer('original_unit_price').notNull(),
