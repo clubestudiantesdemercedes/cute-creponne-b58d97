@@ -118,7 +118,7 @@ export const exportSalesCsv = createServerFn({ method: 'GET' })
       .map((r) => [
         r.sale.saleNumber, toISOString(r.sale.createdAt), r.sale.paymentMethod,
         r.sale.receiptNumber, r.sale.status, r.sale.totalAmount, r.person.dni,
-        r.person.lastName, r.person.firstName, r.item.isSportsParent ? 'padre_deportista' : r.item.conditionType,
+        r.person.lastName, r.person.firstName, r.item.isSportsParent ? 'Padre deportista' : r.item.conditionType,
         r.plan.name, r.item.unitPrice,
       ])
     const fieldCsvRows = fieldRows
@@ -222,7 +222,7 @@ export const exportPermitsCsv = createServerFn({ method: 'GET' })
         r.person.firstName,
         r.person.lastName,
         r.plan.name,
-        r.item.isSportsParent ? 'padre_deportista' : r.permit.conditionType,
+        r.item.isSportsParent ? 'Padre deportista' : r.permit.conditionType,
         r.permit.startDate,
         r.permit.endDate,
         r.permit.status,
