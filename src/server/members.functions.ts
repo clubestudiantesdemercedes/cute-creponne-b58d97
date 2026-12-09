@@ -620,7 +620,7 @@ export const upsertMember = createServerFn({ method: 'POST' })
   .inputValidator(UpsertMemberInput)
   .handler(async ({ data }) => {
     const user = await requireUser()
-    if (user.role !== 'admin' && user.role !== 'encargado') {
+    if (user.role !== 'admin' && user.role !== 'operador') {
       throw new Error('No tenés permisos para cargar o editar socios.')
     }
 
