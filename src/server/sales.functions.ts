@@ -315,7 +315,7 @@ export const createSale = createServerFn({ method: 'POST' })
       if (!planById.has(item.planId)) throw new Error('Plan inválido.')
       let resolved: { conditionType: PriceCondition; unitPrice: number }
       if (item.isSportsParent) {
-        if (item.conditionType !== 'no_socio' || item.conventionId || item.isJubilado || item.planId !== sportsParentConfig!.dailyPlan!.planId) {
+        if (item.conditionType !== 'no_socio' || item.conventionId || item.planId !== sportsParentConfig!.dailyPlan!.planId) {
           throw new Error('El beneficio Padre deportista solo permite vender el Pase diario a una persona no socia, sin convenio.')
         }
         const [person] = await db.select().from(people).where(eq(people.id, item.personId))
