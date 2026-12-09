@@ -29,6 +29,7 @@ import { upsertMember } from '@/server/members.functions'
 import { formatARS, formatDateAR, formatDateTimeAR, todayISO } from '@/lib/format'
 import { listPlans, listAllPrices } from '@/server/plans.functions'
 import { createSale, previewFieldEntryCharge } from '@/server/sales.functions'
+import { getSportsParentPlanConfig } from '@/server/sports-parent.functions'
 import { processSaleEmailDeliveries } from '@/server/sale-email.functions'
 import { QrCode } from '@/components/QrCode'
 import { computePermitDates, dayAfterISO } from '@/lib/permit'
@@ -39,9 +40,10 @@ export const Route = createFileRoute('/_app/venta')({
       listPlans(),
       listAllPrices(),
       listActiveConventions(),
+      getSportsParentPlanConfig(),
     ])
 
-    return { plans, prices, conventions }
+    return { plans, prices, conventions, sportsParentConfig }
   },
 
   component: VentaRapida,
@@ -64,6 +66,7 @@ type PersonData = {
   conventionName?: string
   memberNumber?: string
   isJubilado?: boolean
+  isSportsParent?: boolean
 }
 
 type CartItem = {
@@ -98,7 +101,9 @@ function calculateFamilyDiscount(items: CartItem[], enabled: boolean): CartItemW
   // Los dos planes más caros quedan sin descuento; el tercero recibe 50%
   // y el cuarto y siguientes 75%. En empates se conserva el orden del carrito.
   const order = result
-    .map((item, index) => ({ index, price: item.originalPrice }))
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !item.isSportsParent)
+    .map(({ item, index }) => ({ index, price: item.originalPrice }))
     .sort((a, b) => b.price - a.price || a.index - b.index)
 
   order.forEach(({ index }, position) => {
@@ -154,7 +159,7 @@ type Step =
     }
 
 function VentaRapida() {
-  const { plans, prices, conventions } = Route.useLoaderData()
+  const { plans, prices, conventions, sportsParentConfig } = Route.useLoaderData()
 
   const [cart, setCart] = useState<CartItem[]>([])
   const [fieldEntryCart, setFieldEntryCart] = useState<FieldEntryCartItem[]>([])
@@ -230,6 +235,7 @@ function VentaRapida() {
   function addToCart(
     person: PersonData,
     planId: number,
+    isSportsParent = false,
   ) {
     const plan = plans.find((p) => p.id === planId)
 
@@ -242,7 +248,9 @@ function VentaRapida() {
           ? 'deportista'
           : person.conditionType
 
-    const price = priceForPerson(person, planId, priceFor)
+    const price = isSportsParent
+      ? (sportsParentConfig.dailyPlan?.price ?? 0)
+      : priceForPerson(person, planId, priceFor)
 
     setCart((current) => [
       ...current,
@@ -259,6 +267,7 @@ function VentaRapida() {
         price,
         isFree: conditionType === 'convenio' && !!conventions.find((c) => c.id === person.conventionId)?.isFree,
         isJubilado: !!person.isJubilado,
+        isSportsParent,
       },
     ])
 
@@ -429,6 +438,8 @@ function VentaRapida() {
         <ElegirPlan
           plans={plans}
           persona={step.person}
+          sportsParentEnabled={sportsParentConfig.enabled && sportsParentConfig.available}
+          sportsParentPlan={sportsParentConfig.dailyPlan}
           isFreeConvention={!!conventions.find((c) => c.id === step.person.conventionId)?.isFree}
           priceFor={priceFor}
           onBack={() =>
@@ -459,6 +470,7 @@ function VentaRapida() {
             addToCart(step.person, planId)
             if (includeFieldEntry) addFieldEntryToCart(step.person)
           }}
+          onSelectSportsParent={(planId) => addToCart(step.person, planId, true)}
           onAddFieldEntry={() => addFieldEntryToCart(step.person)}
           canAddFieldEntry={step.person.conditionType === 'no_socio' || step.person.conditionType === 'convenio'}
           onToggleJubilado={(value) =>
@@ -1654,6 +1666,8 @@ function ElegirConvenio({
 function ElegirPlan({
   plans,
   persona,
+  sportsParentEnabled,
+  sportsParentPlan,
   isFreeConvention,
   priceFor,
   onBack,
@@ -1668,6 +1682,8 @@ function ElegirPlan({
     description: string | null
     active: boolean
   }>
+  sportsParentEnabled: boolean
+  sportsParentPlan: { planId: number; planName: string; price: number } | null
   persona: PersonData
   isFreeConvention: boolean
   priceFor: (
@@ -1677,6 +1693,7 @@ function ElegirPlan({
   ) => number
   onBack: () => void
   onSelect: (planId: number, includeFieldEntry: boolean) => void
+  onSelectSportsParent: (planId: number) => void
   onAddFieldEntry: () => void
   canAddFieldEntry: boolean
   onToggleJubilado: (value: boolean) => void
@@ -1774,6 +1791,13 @@ function ElegirPlan({
           <button type="button" onClick={onAddFieldEntry} disabled={fieldEntryPrice === null} className="w-full rounded-lg border border-blue-800 bg-white px-3 py-2 text-sm font-semibold text-blue-900 disabled:opacity-50">
             Registrar solamente ingreso al campo — {fieldEntryPrice === null ? 'Consultando…' : fieldEntryPrice === 0 ? 'SIN CARGO' : formatARS(fieldEntryPrice)}
           </button>
+        </div>
+      )}
+
+      {sportsParentEnabled && sportsParentPlan && persona.conditionType === 'no_socio' && (
+        <div className="rounded-lg border-2 border-emerald-300 bg-emerald-50 p-3 space-y-2">
+          <div><p className="font-semibold text-emerald-950">Plan Padre deportista</p><p className="text-sm text-emerald-800">{sportsParentPlan.planName} al valor de socio: {formatARS(sportsParentPlan.price)}. Sin descuentos adicionales.</p></div>
+          <button type="button" onClick={() => onSelectSportsParent(sportsParentPlan.planId)} className="w-full rounded-lg bg-emerald-700 px-4 py-3 font-semibold text-white">Vender Pase diario — {formatARS(sportsParentPlan.price)}</button>
         </div>
       )}
 
@@ -2016,6 +2040,7 @@ function Carrito({
             conventionId: i.conventionId,
             planId: i.planId,
             isJubilado: !!i.isJubilado,
+            isSportsParent: !!i.isSportsParent,
           })),
           fieldEntries: fieldEntries.map((item) => ({
             personId: item.personId,
