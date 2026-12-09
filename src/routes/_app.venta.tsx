@@ -1673,6 +1673,7 @@ function ElegirPlan({
   priceFor,
   onBack,
   onSelect,
+  onSelectSportsParent,
   onAddFieldEntry,
   canAddFieldEntry,
   onToggleJubilado,
@@ -2090,9 +2091,7 @@ function Carrito({
               </p>
 
               <p className="text-xs text-slate-500">
-                {conditionLabel(
-                  item.conditionType,
-                )}
+                {item.isSportsParent ? 'Padre deportista' : conditionLabel(item.conditionType)}
 
                 {item.conventionName
                   ? ` — ${item.conventionName}`
@@ -2141,7 +2140,7 @@ function Carrito({
         )}
       </ul>
 
-      {cart.length >= 3 && (
+      {cart.filter((item) => !item.isSportsParent).length >= 3 && (
         <label className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 mb-3 cursor-pointer">
           <input
             type="checkbox"
