@@ -1,10 +1,11 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Settings, Database, CheckCircle2, RotateCcw, AlertTriangle, FileSpreadsheet, ShieldCheck } from 'lucide-react'
 import { seedDemoData } from '@/server/seed.functions'
 import { resetTestEnvironment } from '@/server/reset.functions'
 import { getCurrentUser } from '@/server/auth.functions'
 import { previewBirthDateUpdate, confirmBirthDateUpdate } from '@/server/members.functions'
+import { getSportsParentPlanConfig, setSportsParentPlanEnabled } from '@/server/sports-parent.functions'
 
 export const Route = createFileRoute('/_app/config')({
   beforeLoad: async () => {
@@ -24,6 +25,45 @@ function ConfigPage() {
   const [birthPreview, setBirthPreview] = useState<Awaited<ReturnType<typeof previewBirthDateUpdate>> | null>(null)
   const [birthStatus, setBirthStatus] = useState('')
   const [birthLoading, setBirthLoading] = useState(false)
+  const [sportsParentEnabled, setSportsParentEnabled] = useState(false)
+  const [sportsParentAvailable, setSportsParentAvailable] = useState(false)
+  const [sportsParentPlanName, setSportsParentPlanName] = useState('Pase diario')
+  const [sportsParentPrice, setSportsParentPrice] = useState<number | null>(null)
+  const [sportsParentError, setSportsParentError] = useState('')
+  const [sportsParentLoading, setSportsParentLoading] = useState(true)
+  const [sportsParentSaving, setSportsParentSaving] = useState(false)
+
+  async function refreshSportsParentConfig() {
+    setSportsParentLoading(true)
+    try {
+      const config = await getSportsParentPlanConfig()
+      setSportsParentEnabled(config.enabled)
+      setSportsParentAvailable(config.available)
+      setSportsParentPlanName(config.dailyPlan?.planName ?? 'Pase diario')
+      setSportsParentPrice(config.dailyPlan?.price ?? null)
+      setSportsParentError(config.configurationError ?? '')
+    } catch (error) {
+      setSportsParentError(error instanceof Error ? error.message : 'No se pudo consultar la configuración.')
+    } finally {
+      setSportsParentLoading(false)
+    }
+  }
+
+  useEffect(() => { void refreshSportsParentConfig() }, [])
+
+  async function toggleSportsParentPlan() {
+    setSportsParentSaving(true)
+    setSportsParentError('')
+    try {
+      const result = await setSportsParentPlanEnabled({ data: { enabled: !sportsParentEnabled } })
+      setSportsParentEnabled(result.enabled)
+      await refreshSportsParentConfig()
+    } catch (error) {
+      setSportsParentError(error instanceof Error ? error.message : 'No se pudo modificar la habilitación.')
+    } finally {
+      setSportsParentSaving(false)
+    }
+  }
 
   async function loadBirthDateFile(file?: File) {
     if (!file) return
@@ -119,6 +159,19 @@ function ConfigPage() {
       <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
         <Settings className="w-6 h-6" /> Configuración
       </h1>
+
+      <div className="bg-white rounded-xl shadow-sm p-5 space-y-3 border border-emerald-200">
+        <h2 className="font-semibold flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-emerald-700" /> Plan Padre deportista</h2>
+        <p className="text-sm text-slate-600">Permite que padres de jugadores registrados como no socios compren el Pase diario al valor de socio. El permiso de pileta se genera con su QR habitual.</p>
+        <div className="rounded-lg bg-slate-50 border p-3 text-sm">
+          {sportsParentLoading ? 'Consultando plan y tarifa…' : sportsParentAvailable ? <><strong>{sportsParentPlanName}</strong><span className="block text-slate-600">Tarifa socio vigente: ${sportsParentPrice?.toLocaleString('es-AR')}</span></> : <span className="text-red-700">{sportsParentError || 'No se encontró un Pase diario activo con tarifa socio.'}</span>}
+        </div>
+        <button type="button" onClick={toggleSportsParentPlan} disabled={sportsParentLoading || sportsParentSaving || (!sportsParentAvailable && !sportsParentEnabled)} className={`rounded-lg px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${sportsParentEnabled ? 'bg-red-700' : 'bg-emerald-700'}`}>
+          {sportsParentSaving ? 'Guardando…' : sportsParentEnabled ? 'Deshabilitar Plan Padre deportista' : 'Habilitar Plan Padre deportista'}
+        </button>
+        <p className={`text-sm font-medium ${sportsParentEnabled ? 'text-emerald-700' : 'text-slate-500'}`}>{sportsParentEnabled ? 'Actualmente habilitado para ventas.' : 'Actualmente deshabilitado.'}</p>
+        {sportsParentError && sportsParentAvailable && <p className="text-sm text-red-700">{sportsParentError}</p>}
+      </div>
 
       <div className="bg-white rounded-xl shadow-sm p-5 space-y-3 border border-blue-200">
         <h2 className="font-semibold flex items-center gap-2">
