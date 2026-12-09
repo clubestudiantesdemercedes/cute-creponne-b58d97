@@ -541,7 +541,7 @@ function ReportesPage() {
                                     </span>
                                   </p>
                                   <p className="text-xs text-slate-600 mt-0.5">
-                                    {row.plan.name} · {labelCondition(row.item.conditionType)} ·{' '}
+                                    {row.plan.name} · {row.item.isSportsParent ? 'Padre deportista' : labelCondition(row.item.conditionType)} ·{' '}
                                     {formatARS(row.item.unitPrice)}
                                   </p>
                                   {row.permit && (
