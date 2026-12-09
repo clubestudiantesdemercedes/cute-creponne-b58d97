@@ -77,6 +77,16 @@ npx drizzle-kit generate --name <nombre_del_cambio>
 
 Las migraciones se almacenan en `netlify/database/migrations/`. El proyecto documenta la aplicación automática al desplegar mediante Netlify Database; antes de un despliegue que incorpore una migración nueva, verificar en el deploy log de Netlify que la migración haya sido aplicada correctamente. No ejecutar SQL manual en producción sin respaldo y procedimiento de recuperación.
 
+
+### Plan Padre deportista
+
+- La habilitación se administra desde Configuración y solo puede modificarla el administrador general.
+- En Ventas → No socios aparece una acción específica cuando está habilitada.
+- Usa el plan activo “Pase diario” de un día y su tarifa vigente de socio; no mantiene un importe duplicado.
+- El backend valida la habilitación, que la persona sea no socia y que se venda ese plan exacto. No aplica descuentos familiares.
+- Genera el permiso QR habitual y registra el ítem como Padre deportista en los reportes de ventas y permisos.
+- La habilitación queda desactivada por defecto.
+
 ### Datos de demostración
 
 Desde **Configuración → Cargar datos de demostración** se pueden cargar usuarios, planes, tarifas, convenios, socios, no socios, beneficiarios, ventas e ingresos de ejemplo (nombres y DNI ficticios). La acción es segura de ejecutar una sola vez: si ya existen usuarios cargados, no hace nada.
