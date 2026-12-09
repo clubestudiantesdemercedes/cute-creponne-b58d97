@@ -19,7 +19,7 @@ import {
   conventions,
   conventionBeneficiaries,
 } from '../../db/schema'
-import { getSportsParentPlanConfig } from './sports-parent.functions'
+import { readSportsParentPlanConfig } from './sports-parent.server'
 import { requireUser } from './auth.server'
 import {
   computePermitDates,
@@ -306,7 +306,7 @@ export const createSale = createServerFn({ method: 'POST' })
     }> = []
 
     const sportsParentItems = data.items.filter((item) => item.isSportsParent)
-    const sportsParentConfig = sportsParentItems.length ? await getSportsParentPlanConfig() : null
+    const sportsParentConfig = sportsParentItems.length ? await readSportsParentPlanConfig() : null
     if (sportsParentItems.length && (!sportsParentConfig?.enabled || !sportsParentConfig.available || !sportsParentConfig.dailyPlan)) {
       throw new Error('El Plan Padre deportista no está habilitado o el Pase diario no está configurado correctamente.')
     }
