@@ -36,7 +36,7 @@ import { computePermitDates, dayAfterISO } from '@/lib/permit'
 
 export const Route = createFileRoute('/_app/venta')({
   loader: async () => {
-    const [plans, prices, conventions] = await Promise.all([
+    const [plans, prices, conventions, sportsParentConfig] = await Promise.all([
       listPlans(),
       listAllPrices(),
       listActiveConventions(),
@@ -82,6 +82,7 @@ type CartItem = {
   price: number
   isFree?: boolean
   isJubilado?: boolean
+  isSportsParent?: boolean
 }
 
 
