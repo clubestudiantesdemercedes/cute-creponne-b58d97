@@ -102,7 +102,7 @@ export const getDashboardStats = createServerFn({ method: 'GET' }).handler(async
 export const getDashboardActivePlans = createServerFn({ method: 'GET' }).handler(async () => {
   await requireUser(['operador', 'guardavidas', 'admin'])
   const rows = await db.select({ personId: people.id, firstName: people.firstName, lastName: people.lastName, planName: plans.name, endDate: permits.endDate, status: permits.status, startDate: permits.startDate, personStatus: people.status }).from(permits).innerJoin(people, eq(permits.personId, people.id)).innerJoin(plans, eq(permits.planId, plans.id)).where(ne(permits.status, 'anulado'))
-  return rows.filter((r) => r.personStatus === 'activo' && computeLiveStatus(r) === 'activo').sort((a, b) => a.lastName.localeCompare(b.lastName, 'es', { sensitivity: 'base' }) || a.firstName.localeCompare(b.firstName, 'es', { sensitivity: 'base' }) || a.planName.localeCompare(b.planName, 'es', { sensitivity: 'base' }))
+  return rows.filter((r) => r.personStatus === 'activo' && computeLiveStatus(r) === 'activo').sort((a, b) => a.endDate.localeCompare(b.endDate) || a.lastName.localeCompare(b.lastName, 'es', { sensitivity: 'base' }) || a.firstName.localeCompare(b.firstName, 'es', { sensitivity: 'base' }) || a.planName.localeCompare(b.planName, 'es', { sensitivity: 'base' }))
 })
 
 export const getDashboardEnabledPeople = createServerFn({ method: 'GET' }).handler(async () => {
