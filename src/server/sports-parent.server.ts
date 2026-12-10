@@ -5,26 +5,28 @@ import { appConfig, plans, prices, auditLogs } from '../../db/schema'
 const CONFIG_KEY = 'sports_parent_plan_enabled'
 
 async function resolveDailyMemberPlan() {
-  const matches = await db.select().from(plans).where(eq(plans.active, true))
-  const daily = matches.filter((plan) =>
-    plan.name.trim().toLocaleLowerCase('es') === 'pase diario' &&
-    plan.durationUnit === 'dia' &&
-    plan.durationValue === 1,
-  )
-  if (daily.length !== 1) {
-    throw new Error('Debe existir un único plan activo llamado “Pase diario”, con duración de 1 día.')
+  // La pantalla Planes y tarifas crea el período diario con el nombre "Día".
+  // La duración es el identificador estable; no exigimos el alias "Pase diario".
+  const dailyPlans = await db.select().from(plans).where(and(
+    eq(plans.active, true),
+    eq(plans.durationUnit, 'dia'),
+    eq(plans.durationValue, 1),
+  ))
+  if (dailyPlans.length !== 1) {
+    throw new Error('Debe existir un único plan activo de duración 1 día en Planes y tarifas.')
   }
-  const plan = daily[0]
-  const [price] = await db.select().from(prices).where(and(
+  const plan = dailyPlans[0]
+  const memberPrices = await db.select().from(prices).where(and(
     eq(prices.planId, plan.id),
     eq(prices.conditionType, 'socio'),
     isNull(prices.conventionId),
     eq(prices.active, true),
   ))
-  if (!price || price.amount <= 0) {
-    throw new Error('El Pase diario no tiene una tarifa activa válida para socios.')
+  const validPrices = memberPrices.filter((price) => price.amount > 0)
+  if (validPrices.length !== 1) {
+    throw new Error('El plan diario debe tener una única tarifa activa válida para socios.')
   }
-  return { planId: plan.id, planName: plan.name, price: price.amount }
+  return { planId: plan.id, planName: plan.name, price: validPrices[0].amount }
 }
 
 export async function readSportsParentPlanConfig() {
