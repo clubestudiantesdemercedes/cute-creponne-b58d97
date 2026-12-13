@@ -311,3 +311,31 @@ export const appConfig = pgTable('app_config', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 })
+
+// ---------- MEMBERSHIP PAYMENT HISTORY (READ-ONLY REFERENCE) ----------
+// Imported historical/operational payments for quick lookup in the pool app.
+// This is informational only: it does not create dues, accounting, or cash movements.
+export const membershipPaymentRecords = pgTable(
+  'membership_payment_records',
+  {
+    id: serial().primaryKey(),
+    personId: integer('person_id').notNull().references(() => people.id),
+    memberNumber: text('member_number').notNull(),
+    paymentDate: date('payment_date').notNull(),
+    period: text('period').notNull(), // YYYY-MM: membership period covered
+    amount: integer('amount').notNull(),
+    paymentMethod: text('payment_method').notNull(), // efectivo | transferencia
+    receiptNumber: text('receipt_number'),
+    notes: text('notes'),
+    source: text('source').notNull().default('importacion'), // importacion | google_sheets
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('membership_payment_person_period_idx').on(t.personId, t.period),
+    index('membership_payment_member_number_idx').on(t.memberNumber),
+    index('membership_payment_period_idx').on(t.period),
+  ],
+)
+
