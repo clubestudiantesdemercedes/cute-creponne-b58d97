@@ -30,6 +30,7 @@ import { formatARS, formatDateAR, formatDateTimeAR, todayISO } from '@/lib/forma
 import { listPlans, listAllPrices } from '@/server/plans.functions'
 import { createSale, previewFieldEntryCharge } from '@/server/sales.functions'
 import { getSportsParentPlanConfig } from '@/server/sports-parent.functions'
+import { getMembershipPaymentSaleAlert } from '@/server/membership-payments.functions'
 import { processSaleEmailDeliveries } from '@/server/sale-email.functions'
 import { QrCode } from '@/components/QrCode'
 import { computePermitDates, dayAfterISO } from '@/lib/permit'
@@ -1709,6 +1710,7 @@ function ElegirPlan({
   const [queueEnd, setQueueEnd] = useState(null as string | null)
   const [includeFieldEntry, setIncludeFieldEntry] = useState(false)
   const [fieldEntryPrice, setFieldEntryPrice] = useState<number | null>(null)
+  const [membershipAlert, setMembershipAlert] = useState<{ latestPeriod: string | null; periodsBehind: number | null; showAlert: boolean } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -1751,6 +1753,16 @@ function ElegirPlan({
         {persona.firstName} {persona.lastName} — DNI{' '}
         {persona.dni}
       </p>
+
+      {membershipAlert?.showAlert && (
+        <div role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+          <strong className="block">Atención: revisar cuotas sociales</strong>
+          <span>
+            El último período registrado como abonado es {membershipAlert.latestPeriod?.split('-').reverse().join('/')}.
+            Hay más de dos períodos sin pagos registrados desde entonces. Esta advertencia es informativa y no impide continuar con la venta.
+          </span>
+        </div>
+      )}
 
       {persona.conditionType !== 'deportista' && (persona.conditionType !== 'socio' || (ageYears(persona.birthDate) ?? 0) >= 13) && (
         <label className="flex items-center gap-2 mb-4 text-sm bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 cursor-pointer">
