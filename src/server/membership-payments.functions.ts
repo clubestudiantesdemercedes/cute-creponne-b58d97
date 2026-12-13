@@ -236,3 +236,38 @@ export const confirmMembershipPaymentImport = createServerFn({ method: 'POST' })
     })
     return { inserted, updated, total: rows.length }
   })
+
+
+const SaleAlertInput = z.object({ personId: z.number().int().positive() })
+
+export const getMembershipPaymentSaleAlert = createServerFn({ method: 'GET' })
+  .inputValidator(SaleAlertInput)
+  .handler(async ({ data }) => {
+    await requireUser(['admin', 'operador'])
+    const [latest] = await db.select({
+      period: membershipPaymentRecords.period,
+    }).from(membershipPaymentRecords)
+      .where(eq(membershipPaymentRecords.personId, data.personId))
+      .orderBy(desc(membershipPaymentRecords.period))
+      .limit(1)
+
+    if (!latest) return { latestPeriod: null, periodsBehind: null, showAlert: false }
+
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(new Date())
+    const currentYear = Number(parts.find((part) => part.type === 'year')?.value)
+    const currentMonth = Number(parts.find((part) => part.type === 'month')?.value)
+    const [paidYear, paidMonth] = latest.period.split('-').map(Number)
+    const currentIndex = currentYear * 12 + currentMonth
+    const paidIndex = paidYear * 12 + paidMonth
+    const periodsBehind = currentIndex - paidIndex
+
+    return {
+      latestPeriod: latest.period,
+      periodsBehind,
+      showAlert: periodsBehind > 2,
+    }
+  })
