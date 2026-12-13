@@ -334,8 +334,8 @@ export const membershipPaymentRecords = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (t) => [
-    uniqueIndex('membership_payment_external_key_idx').on(t.externalKey),
-    index('membership_payment_person_period_idx').on(t.personId, t.period),
+    index('membership_payment_external_key_idx').on(t.externalKey),
+    uniqueIndex('membership_payment_person_period_idx').on(t.personId, t.period),
     index('membership_payment_member_number_idx').on(t.memberNumber),
     index('membership_payment_period_idx').on(t.period),
   ],
