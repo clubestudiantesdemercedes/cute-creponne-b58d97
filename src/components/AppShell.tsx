@@ -16,6 +16,7 @@ import {
   X,
   LogOut,
   KeyRound,
+  ClipboardList,
 } from 'lucide-react'
 import type { SessionUser } from '@/lib/session.server'
 import { logout } from '@/server/auth.functions'
@@ -34,6 +35,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/ingreso', label: 'Control de ingreso', icon: ScanLine, roles: ['admin', 'operador', 'guardavidas'] },
   { to: '/personas', label: 'Personas', icon: Users, roles: ['admin', 'operador'] },
   { to: '/socios', label: 'Socios', icon: IdCard, roles: ['admin', 'operador'] },
+  { to: '/control-cuotas', label: 'Control de cuotas', icon: ClipboardList, roles: ['admin', 'operador'] },
   { to: '/convenios', label: 'Convenios', icon: Handshake, roles: ['admin'] },
   { to: '/planes', label: 'Planes y tarifas', icon: Ticket, roles: ['admin'] },
   { to: '/reportes', label: 'Reportes', icon: BarChart3, roles: ['admin', 'operador'] },
