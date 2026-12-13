@@ -77,7 +77,7 @@ type ParsedRow = {
   message: string
 }
 
-async async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
+async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
   const rows = parseCsv(csv)
   if (rows.length < 2) throw new Error('El archivo debe tener encabezados y al menos un registro.')
   const headers = rows[0].map(slug)
