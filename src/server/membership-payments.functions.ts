@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { and, desc, eq, ilike, or } from 'drizzle-orm'
+import { and, desc, eq, ilike, or, sql } from 'drizzle-orm'
 import { db } from './db.server'
 import { auditLogs, membershipPaymentRecords, members, people } from '../../db/schema'
 import { requireUser } from './auth.server'
@@ -37,15 +37,27 @@ function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((v) => v !== ''))
 }
 
+function isValidCalendarDate(iso: string): boolean {
+  const match = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return false
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3])
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
 function parseDate(value: string): string | null {
   const raw = value.trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return isValidCalendarDate(raw) ? raw : null
   const match = raw.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/)
-  if (match) return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`
+  if (match) {
+    const iso = `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`
+    return isValidCalendarDate(iso) ? iso : null
+  }
   if (/^\d{1,5}(?:\.0+)?$/.test(raw)) {
     const serial = Number(raw)
     if (serial < 1 || serial > 100000) return null
-    return new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10)
+    const iso = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000).toISOString().slice(0, 10)
+    return isValidCalendarDate(iso) ? iso : null
   }
   return null
 }
@@ -151,7 +163,7 @@ export const searchMembershipPayments = createServerFn({ method: 'GET' })
         ilike(people.lastName, `%${query}%`),
         ilike(people.firstName, `%${query}%`),
         ilike(members.memberNumber, `%${query}%`),
-        ...(normalizedDni.length >= 4 ? [ilike(people.dni, `%${normalizedDni}%`)] : []),
+        ...(normalizedDni.length >= 4 ? [sql`regexp_replace(${people.dni}, '[^0-9]', '', 'g') ILIKE ${`%${normalizedDni}%`}`] : []),
       )).limit(30)
     return Promise.all(rows.map(async (person) => {
       const [latest] = await db.select().from(membershipPaymentRecords)
