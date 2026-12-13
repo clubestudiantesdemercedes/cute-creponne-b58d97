@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { desc, eq, ilike, or } from 'drizzle-orm'
+import { and, desc, eq, ilike, or } from 'drizzle-orm'
 import { db } from './db.server'
 import { auditLogs, membershipPaymentRecords, members, people } from '../../db/schema'
 import { requireUser } from './auth.server'
@@ -183,10 +183,10 @@ export const previewMembershipPaymentImport = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     await requireUser(['admin'])
     const rows = await buildImportPreview(data.csv)
-    const existing = await db.select({ externalKey: membershipPaymentRecords.externalKey }).from(membershipPaymentRecords)
-    const existingKeys = new Set(existing.map((r) => r.externalKey))
+    const existing = await db.select({ personId: membershipPaymentRecords.personId, period: membershipPaymentRecords.period }).from(membershipPaymentRecords)
+    const existingKeys = new Set(existing.map((r) => [r.personId, r.period].join('|'))
     for (const row of rows) {
-      if (row.status === 'nuevo' && existingKeys.has(row.externalKey)) {
+      if (row.status === 'nuevo' && existingKeys.has([row.personId, row.period].join('|'))) {
         row.status = 'actualizar'
         row.message = 'Este cobro ya fue importado; se actualizará con los datos del archivo.'
       }
@@ -214,7 +214,7 @@ export const confirmMembershipPaymentImport = createServerFn({ method: 'POST' })
         if (!row.personId) throw new Error(`No se pudo identificar el socio en la fila ${row.rowNumber}.`)
         const [existing] = await tx.select({ id: membershipPaymentRecords.id })
           .from(membershipPaymentRecords)
-          .where(eq(membershipPaymentRecords.externalKey, row.externalKey))
+          .where(and(eq(membershipPaymentRecords.personId, row.personId), eq(membershipPaymentRecords.period, row.period)))
           .limit(1)
         const values = {
           memberNumber: row.memberNumber, paymentDate: row.paymentDate, amount: row.amount,
