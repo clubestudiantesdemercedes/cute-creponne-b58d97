@@ -129,8 +129,8 @@ async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
     if (!member || member.memberNumber !== memberNumber) {
       return { ...base, status: 'no_encontrado', message: 'El DNI y el número de socio no coinciden con un socio registrado.' }
     }
-    const externalKey = [member.personId, paymentDate, period, Math.round(amount), paymentMethod, get('receipt')].join('|')
-    if (seen.has(externalKey)) return { ...base, personId: member.personId, externalKey, status: 'error', message: 'El archivo repite exactamente el mismo cobro.' }
+    const externalKey = [member.personId, period].join('|')
+    if (seen.has(externalKey)) return { ...base, personId: member.personId, externalKey, status: 'error', message: 'Este socio ya tiene un cobro para ese período dentro del archivo. Debe quedar un solo registro por período.' }
     seen.add(externalKey)
     return { ...base, personId: member.personId, externalKey, status: 'nuevo', message: 'Registro listo para importar.' }
   })
