@@ -189,7 +189,7 @@ export const previewMembershipPaymentImport = createServerFn({ method: 'POST' })
     for (const row of rows) {
       if (row.status === 'nuevo' && row.personId && existingKeys.has(`${row.personId}:${row.period}`)) {
         row.status = 'actualizar'
-        row.message = 'Ya existe un registro para este período; se actualizará con los datos del archivo.'
+        row.message = 'Este cobro ya fue importado; se actualizará con los datos del archivo.'
       }
     }
     return {
@@ -215,12 +215,12 @@ export const confirmMembershipPaymentImport = createServerFn({ method: 'POST' })
         if (!row.personId) throw new Error(`No se pudo identificar el socio en la fila ${row.rowNumber}.`)
         const [existing] = await tx.select({ id: membershipPaymentRecords.id })
           .from(membershipPaymentRecords)
-          .where(and(eq(membershipPaymentRecords.personId, row.personId), eq(membershipPaymentRecords.period, row.period)))
+          .where(eq(membershipPaymentRecords.externalKey, row.externalKey))
           .limit(1)
         const values = {
           memberNumber: row.memberNumber, paymentDate: row.paymentDate, amount: row.amount,
           paymentMethod: row.paymentMethod, receiptNumber: row.receiptNumber, notes: row.notes,
-          source: 'importacion', createdByUserId: user.userId, updatedAt: new Date(),
+          externalKey: row.externalKey, source: 'importacion', createdByUserId: user.userId, updatedAt: new Date(),
         }
         if (existing) {
           await tx.update(membershipPaymentRecords).set(values).where(eq(membershipPaymentRecords.id, existing.id))
