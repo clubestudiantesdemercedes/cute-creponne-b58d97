@@ -184,7 +184,7 @@ export const previewMembershipPaymentImport = createServerFn({ method: 'POST' })
     await requireUser(['admin'])
     const rows = await buildImportPreview(data.csv)
     const existing = await db.select({ personId: membershipPaymentRecords.personId, period: membershipPaymentRecords.period }).from(membershipPaymentRecords)
-    const existingKeys = new Set(existing.map((r) => [r.personId, r.period].join('|'))
+    const existingKeys = new Set(existing.map((r) => [r.personId, r.period].join('|')))
     for (const row of rows) {
       if (row.status === 'nuevo' && existingKeys.has([row.personId, row.period].join('|'))) {
         row.status = 'actualizar'
