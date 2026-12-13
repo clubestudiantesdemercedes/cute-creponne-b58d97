@@ -323,6 +323,7 @@ export const membershipPaymentRecords = pgTable(
     memberNumber: text('member_number').notNull(),
     paymentDate: date('payment_date').notNull(),
     period: text('period').notNull(), // YYYY-MM: membership period covered
+    externalKey: text('external_key').notNull(), // stable import identity; permits multiple payments in one period
     amount: integer('amount').notNull(),
     paymentMethod: text('payment_method').notNull(), // efectivo | transferencia
     receiptNumber: text('receipt_number'),
@@ -333,7 +334,8 @@ export const membershipPaymentRecords = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (t) => [
-    uniqueIndex('membership_payment_person_period_idx').on(t.personId, t.period),
+    uniqueIndex('membership_payment_external_key_idx').on(t.externalKey),
+    index('membership_payment_person_period_idx').on(t.personId, t.period),
     index('membership_payment_member_number_idx').on(t.memberNumber),
     index('membership_payment_period_idx').on(t.period),
   ],
