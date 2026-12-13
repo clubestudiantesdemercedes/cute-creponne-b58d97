@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { and, desc, eq, ilike, or } from 'drizzle-orm'
+import { desc, eq, ilike, or } from 'drizzle-orm'
 import { db } from './db.server'
 import { auditLogs, membershipPaymentRecords, members, people } from '../../db/schema'
 import { requireUser } from './auth.server'
@@ -67,6 +67,7 @@ type ParsedRow = {
   firstName: string
   paymentDate: string
   period: string
+  externalKey: string
   amount: number
   paymentMethod: 'efectivo' | 'transferencia'
   receiptNumber: string | null
@@ -119,7 +120,7 @@ async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
       paymentDate, period, amount: Number.isFinite(amount) ? Math.round(amount) : 0,
       paymentMethod: (paymentMethod ?? 'efectivo') as 'efectivo' | 'transferencia',
       receiptNumber: get('receipt') || null, notes: get('notes') || null,
-      personId: null as number | null,
+      personId: null as number | null, externalKey: '',
     }
     if (!dni || dni.length < 6 || !memberNumber || !base.lastName || !base.firstName || !paymentDate || !period || amount <= 0 || !Number.isInteger(amount) || !paymentMethod) {
       return { ...base, status: 'error', message: 'Datos incompletos o inválidos. Revisá fecha, DNI, socio, nombres, período, importe y forma de pago.' }
@@ -128,10 +129,10 @@ async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
     if (!member || member.memberNumber !== memberNumber) {
       return { ...base, status: 'no_encontrado', message: 'El DNI y el número de socio no coinciden con un socio registrado.' }
     }
-    const key = `${member.personId}:${period}`
-    if (seen.has(key)) return { ...base, personId: member.personId, status: 'error', message: 'El archivo repite el mismo socio y período.' }
-    seen.add(key)
-    return { ...base, personId: member.personId, status: 'nuevo', message: 'Registro listo para importar.' }
+    const externalKey = [member.personId, paymentDate, period, Math.round(amount), paymentMethod, get('receipt')].join('|')
+    if (seen.has(externalKey)) return { ...base, personId: member.personId, externalKey, status: 'error', message: 'El archivo repite exactamente el mismo cobro.' }
+    seen.add(externalKey)
+    return { ...base, personId: member.personId, externalKey, status: 'nuevo', message: 'Registro listo para importar.' }
   })
 }
 
@@ -182,12 +183,10 @@ export const previewMembershipPaymentImport = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     await requireUser(['admin'])
     const rows = await buildImportPreview(data.csv)
-    const existing = await db.select({
-      personId: membershipPaymentRecords.personId, period: membershipPaymentRecords.period,
-    }).from(membershipPaymentRecords)
-    const existingKeys = new Set(existing.map((r) => `${r.personId}:${r.period}`))
+    const existing = await db.select({ externalKey: membershipPaymentRecords.externalKey }).from(membershipPaymentRecords)
+    const existingKeys = new Set(existing.map((r) => r.externalKey))
     for (const row of rows) {
-      if (row.status === 'nuevo' && row.personId && existingKeys.has(`${row.personId}:${row.period}`)) {
+      if (row.status === 'nuevo' && existingKeys.has(row.externalKey)) {
         row.status = 'actualizar'
         row.message = 'Este cobro ya fue importado; se actualizará con los datos del archivo.'
       }
