@@ -155,11 +155,7 @@ export const searchMembershipPayments = createServerFn({ method: 'GET' })
     await requireUser(['admin', 'operador'])
     const query = data.query.trim()
     const normalizedDni = digits(query)
-    const rows = await db.select({
-      personId: people.id, dni: people.dni, firstName: people.firstName, lastName: people.lastName,
-      memberNumber: members.memberNumber, memberStatus: members.memberStatus,
-    }).from(members).innerJoin(people, eq(members.personId, people.id))
-      const nameParts = query.split(/\\s+/).filter(Boolean)
+    const nameParts = query.split(/\s+/).filter(Boolean)
     const nameMatch = nameParts.length > 1
       ? and(...nameParts.map((part) => or(
           ilike(people.lastName, `%${part}%`),
@@ -173,7 +169,11 @@ export const searchMembershipPayments = createServerFn({ method: 'GET' })
       ...(nameMatch ? [nameMatch] : []),
       ...(normalizedDni.length >= 4 ? [sql`regexp_replace(${people.dni}, '[^0-9]', '', 'g') ILIKE ${`%${normalizedDni}%`}`] : []),
     ]
-    .where(or(...searchConditions)).limit(30)
+    const rows = await db.select({
+      personId: people.id, dni: people.dni, firstName: people.firstName, lastName: people.lastName,
+      memberNumber: members.memberNumber, memberStatus: members.memberStatus,
+    }).from(members).innerJoin(people, eq(members.personId, people.id))
+      .where(or(...searchConditions)).limit(30)
     return Promise.all(rows.map(async (person) => {
       const [latest] = await db.select().from(membershipPaymentRecords)
         .where(eq(membershipPaymentRecords.personId, person.personId))
