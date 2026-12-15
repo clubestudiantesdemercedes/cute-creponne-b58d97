@@ -109,12 +109,12 @@ function MembershipPaymentsPage() {
       </div>
 
       <form onSubmit={runSearch} className="bg-white rounded-xl shadow-sm p-4 space-y-3">
-        <label className="block text-sm font-semibold text-slate-700" htmlFor="membership-search">Buscar socio por DNI, número de socio o apellido</label>
+        <label className="block text-sm font-semibold text-slate-700" htmlFor="membership-search">Buscar socio por número de socio, apellido y nombre o DNI</label>
         <div className="flex flex-col sm:flex-row gap-2">
-          <input id="membership-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ingresá DNI, N° de socio o apellido" className="flex-1 min-w-0 rounded-lg border border-slate-300 px-3 py-2.5" />
+          <input id="membership-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ingresá N° de socio, apellido y/o nombre, o DNI" className="flex-1 min-w-0 rounded-lg border border-slate-300 px-3 py-2.5" />
           <button disabled={loading || !query.trim()} className="flex items-center justify-center gap-2 rounded-lg bg-blue-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"><Search className="w-4 h-4" />{loading ? 'Buscando...' : 'Buscar'}</button>
         </div>
-        <p className="text-xs text-slate-500">Podés buscar por una parte del apellido. Si aparecen varias personas, seleccioná la correcta.</p>
+        <p className="text-xs text-slate-500">Podés ingresar el apellido, el nombre o ambos. Si buscás por DNI, el sistema identifica el número de socio relacionado y consulta sus pagos. Si aparecen varias personas, seleccioná la correcta.</p>
         {error && <p className="text-sm text-red-700">{error}</p>}
         {results.length > 0 && (
           <div className="divide-y border rounded-lg">
