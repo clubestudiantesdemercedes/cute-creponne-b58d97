@@ -159,12 +159,21 @@ export const searchMembershipPayments = createServerFn({ method: 'GET' })
       personId: people.id, dni: people.dni, firstName: people.firstName, lastName: people.lastName,
       memberNumber: members.memberNumber, memberStatus: members.memberStatus,
     }).from(members).innerJoin(people, eq(members.personId, people.id))
-      .where(or(
-        ilike(people.lastName, `%${query}%`),
-        ilike(people.firstName, `%${query}%`),
-        ilike(members.memberNumber, `%${query}%`),
-        ...(normalizedDni.length >= 4 ? [sql`regexp_replace(${people.dni}, '[^0-9]', '', 'g') ILIKE ${`%${normalizedDni}%`}`] : []),
-      )).limit(30)
+      const nameParts = query.split(/\\s+/).filter(Boolean)
+    const nameMatch = nameParts.length > 1
+      ? and(...nameParts.map((part) => or(
+          ilike(people.lastName, `%${part}%`),
+          ilike(people.firstName, `%${part}%`),
+        )))
+      : undefined
+    const searchConditions = [
+      ilike(people.lastName, `%${query}%`),
+      ilike(people.firstName, `%${query}%`),
+      ilike(members.memberNumber, `%${query}%`),
+      ...(nameMatch ? [nameMatch] : []),
+      ...(normalizedDni.length >= 4 ? [sql`regexp_replace(${people.dni}, '[^0-9]', '', 'g') ILIKE ${`%${normalizedDni}%`}`] : []),
+    ]
+    .where(or(...searchConditions)).limit(30)
     return Promise.all(rows.map(async (person) => {
       const [latest] = await db.select().from(membershipPaymentRecords)
         .where(eq(membershipPaymentRecords.personId, person.personId))
