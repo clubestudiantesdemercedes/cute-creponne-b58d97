@@ -106,15 +106,15 @@ async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
     receipt: find('recibo', 'numerorecibo', 'comprobante', 'numerocomprobante'),
     notes: find('observaciones', 'notas'),
   }
-  const required = ['date', 'dni', 'member', 'last', 'first', 'period', 'amount', 'method'] as const
+  const required = ['date', 'member', 'last', 'first', 'period', 'amount', 'method'] as const
   const missing = required.filter((key) => ix[key] < 0)
-  if (missing.length) throw new Error('Faltan columnas obligatorias: fecha, DNI, número de socio, apellido, nombre, período, importe y forma de pago.')
+  if (missing.length) throw new Error('Faltan columnas obligatorias: fecha, número de socio, apellido, nombre, período, importe y forma de pago.')
 
   const allMembers = await db.select({
-    personId: people.id, dni: people.dni, firstName: people.firstName, lastName: people.lastName,
+    personId: people.id, firstName: people.firstName, lastName: people.lastName,
     memberNumber: members.memberNumber,
   }).from(members).innerJoin(people, eq(members.personId, people.id))
-  const byDni = new Map(allMembers.map((m) => [digits(m.dni), m]))
+  const byMemberNumber = new Map(allMembers.map((m) => [m.memberNumber.trim(), m]))
   const seen = new Set<string>()
 
   return rows.slice(1).map((values, index): ParsedRow => {
@@ -134,12 +134,12 @@ async function buildImportPreview(csv: string): Promise<ParsedRow[]> {
       receiptNumber: get('receipt') || null, notes: get('notes') || null,
       personId: null as number | null, externalKey: '',
     }
-    if (!dni || dni.length < 6 || !memberNumber || !base.lastName || !base.firstName || !paymentDate || !period || amount <= 0 || !Number.isInteger(amount) || !paymentMethod) {
-      return { ...base, status: 'error', message: 'Datos incompletos o inválidos. Revisá fecha, DNI, socio, nombres, período, importe y forma de pago.' }
+    if (!memberNumber || !base.lastName || !base.firstName || !paymentDate || !period || amount <= 0 || !Number.isInteger(amount) || !paymentMethod) {
+      return { ...base, status: 'error', message: 'Datos incompletos o inválidos. Revisá fecha, número de socio, nombres, período, importe y forma de pago.' }
     }
-    const member = byDni.get(dni)
-    if (!member || member.memberNumber !== memberNumber) {
-      return { ...base, status: 'no_encontrado', message: 'El DNI y el número de socio no coinciden con un socio registrado.' }
+    const member = byMemberNumber.get(memberNumber)
+    if (!member) {
+      return { ...base, status: 'no_encontrado', message: 'El número de socio no coincide con un socio registrado.' }
     }
     const externalKey = [member.personId, period].join('|')
     if (seen.has(externalKey)) return { ...base, personId: member.personId, externalKey, status: 'error', message: 'Este socio ya tiene un cobro para ese período dentro del archivo. Debe quedar un solo registro por período.' }
