@@ -126,7 +126,7 @@ async function resolveSaleUnitPrice(item: {
 
   if (item.conditionType === 'convenio') {
     conditionType = 'convenio'
-  } else if (item.isJubilado) {
+  } else if (member && item.isJubilado) {
     conditionType = 'deportista'
   } else if (member) {
     if (
@@ -148,13 +148,11 @@ async function resolveSaleUnitPrice(item: {
     conditionType === 'convenio' ? item.conventionId : null,
   )
 
-  // No socio ≤ 12 años (y no jubilado): 50%
+  // Jubilado no socio y menor no socio abonan el 50% de la tarifa no socio.
   if (
     !member &&
-    !item.isJubilado &&
     conditionType === 'no_socio' &&
-    age != null &&
-    age <= 12
+    (item.isJubilado || (age != null && age <= 12))
   ) {
     unitPrice = Math.round(unitPrice / 2)
   }
