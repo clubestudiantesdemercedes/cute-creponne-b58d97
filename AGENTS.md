@@ -44,6 +44,7 @@ src/
     dashboard.functions.ts
     cash.functions.ts     # daily cash summary + close
     members.functions.ts  # CSV parsing + socio import preview/confirm
+    membership-payments.functions.ts # informative payment history lookup + admin CSV import
     users.functions.ts
     reports.functions.ts  # CSV exporters + convention report
     seed.functions.ts     # idempotent demo-data seeder
@@ -99,8 +100,14 @@ Netlify Identity's own docs state it does not work on `localhost`/`netlify dev`,
 
 Access to the sports field for non-members is recorded as a dedicated `field_entry_charges` row attached to a sale, not as a pool plan or sale item. The corresponding `entries` row links back through `field_entry_charge_id`. Paid entries require the normal manual receipt number; zero-value convention exemptions are recorded with their convention and reason. The field-entry flow must not generate a pool permit or QR. The former direct `registerEntry(campo_deportes)` route is blocked so operators must use Ventas → No socio. Sale voiding preserves already-recorded entry history while reversing the sale/payment in the normal way.
 
+### Sale receipt emails
+
+Receipt delivery continues through the configured Google Apps Script web-app relay (`APPS_SCRIPT_EMAIL_URL` and `APPS_SCRIPT_SHARED_TOKEN`). Delivery recipients are built from people attached to `saleItems` (pool plans), not from `field_entry_charges`. Therefore a field-only sale does not queue an email. A mixed sale containing a pool plan and a field-entry charge does queue an email to the plan beneficiary's valid address; the current receipt body lists plan items and permits, while the sale total includes the field charge. Keep Apps Script as the provider unless the product owner explicitly requests a migration.
+
 ### Price resolution
 `resolvePrice(planId, conditionType, conventionId)` first looks for a convention-specific price row (`prices.conventionId` set), and falls back to the generic price for that `conditionType`. No prices are hardcoded in the frontend; the venta rápida screen fetches prices for display, but the authoritative price is always recalculated server-side inside `createSale`.
+
+For non-members, the `no_socio` tariff is the base for both adults and retirees. A non-member retiree pays 50% of the configured `no_socio` price; a non-member child up to 12 also pays 50%. Do not map a non-member retiree to the `deportista` price, which is reserved for member/athlete conditions. The UI preview and server-side `resolveSaleUnitPrice` must apply the same rule; the server remains authoritative. For member retirees, the `deportista` tariff remains applicable.
 
 ### Permit date math
 `computePermitDates(plan, purchaseDateISO)` in `src/lib/permit.ts`: for `durationUnit === 'temporada'` plans it uses the plan's fixed `seasonStart`/`seasonEnd`; otherwise `endDate = addDaysISO(startDate, durationValue - 1)` (inclusive duration).
@@ -109,6 +116,7 @@ Access to the sports field for non-members is recorded as a dedicated `field_ent
 - People are deduplicated by normalized DNI (`normalizeDni` strips non-digits) via a unique index on `people.dni`.
 - `registerEntry` blocks a second check-in for the same person within 30 minutes unless a staff member passes `force: true`.
 - Members are deduplicated by `memberNumber` during CSV import (`members.functions.ts`), which updates the existing person/member rather than inserting a duplicate.
+- Historical membership payment imports (`membership-payments.functions.ts`) are matched exclusively by `members.memberNumber`; DNI is not required in the file. Required columns: date, member number, last name, first name, covered period, amount, and payment method. Receipt number and notes are optional. Enforce one record per member and period; re-importing an existing period updates that record.
 
 ### Prefer "anulado"/"inactivo" over hard deletes
 Sales, permits, conventions, and people all use status fields instead of deletion. `voidSale` sets `sales.status = 'anulada'` and cascades to void the sale's permits; it never deletes rows.
