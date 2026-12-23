@@ -246,7 +246,7 @@ function VentaRapida() {
     const conditionType =
       person.conditionType === 'convenio'
         ? 'convenio'
-        : person.isJubilado
+        : person.isJubilado && person.conditionType !== 'no_socio'
           ? 'deportista'
           : person.conditionType
 
@@ -1704,7 +1704,7 @@ function ElegirPlan({
   const tariffType =
     persona.conditionType === 'convenio'
       ? 'convenio'
-      : persona.isJubilado
+      : persona.isJubilado && persona.conditionType !== 'no_socio'
         ? 'deportista'
         : persona.conditionType
   const [queueEnd, setQueueEnd] = useState(null as string | null)
@@ -1900,13 +1900,17 @@ function priceForPerson(
   const conditionType =
     person.conditionType === 'convenio'
       ? 'convenio'
-      : person.isJubilado
+      : person.isJubilado && person.conditionType !== 'no_socio'
         ? 'deportista'
         : person.conditionType
 
   let price = priceForFn(planId, conditionType, person.conventionId)
 
-  if (isNoSocioMenor(person)) {
+  // Jubilado no socio y menor no socio abonan el 50% de la tarifa no socio.
+  if (
+    person.conditionType === 'no_socio' &&
+    (person.isJubilado || isNoSocioMenor(person))
+  ) {
     price = Math.round(price / 2)
   }
 
